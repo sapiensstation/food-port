@@ -53,6 +53,18 @@ export class CreateOrderDto {
   @Type(() => CartItemDto)
   items: CartItemDto[];
 
+  /**
+   * The promotion the cart validated. The cart always sent this field while the DTO did
+   * not declare it, and the global pipe runs with `forbidNonWhitelisted: true` — so every
+   * order placed with a promo code came back 400 "property promotion_id should not exist"
+   * and the customer could only get through by removing the code.
+   *
+   * Only the id travels: the discount is recomputed server-side in OrdersService.create.
+   */
+  @IsOptional()
+  @IsUUID()
+  promotion_id?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(500)

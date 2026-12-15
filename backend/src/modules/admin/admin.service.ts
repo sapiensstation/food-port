@@ -4,18 +4,28 @@ import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { PrismaService } from '../../database/prisma.service';
 import { JwtUser } from '../../common/decorators/current-user.decorator';
+import { SettingsService } from '../settings/settings.service';
 import {
   CreateVendorDto, UpdateVendorDto, VendorStatusDto,
   CreateStaffDto, UpdateOrderStatusDto, CancelOrderDto,
-  CreatePromotionDto, UpdatePromotionDto, ValidatePromoDto, CashLogDto,
+  CreatePromotionDto, UpdatePromotionDto, CashLogDto,
   CreateUserDto, UpdateUserDto, SystemSettingsDto,
 } from './dto/admin.dto';
+
+/** Money is stored as Float, so every computed amount is rounded to cents once. */
+function money(value: number): number {
+  return Math.round(value * 100) / 100;
+}
 
 @Injectable()
 export class AdminService {
   private supabase: SupabaseClient;
 
-  constructor(private prisma: PrismaService, private config: ConfigService) {
+  constructor(
+    private prisma: PrismaService,
+    private config: ConfigService,
+    private settings: SettingsService,
+  ) {
     this.supabase = createClient(
       config.get<string>('supabase.url') ?? '',
       config.get<string>('supabase.serviceRoleKey') ?? '',
@@ -549,24 +559,61 @@ export class AdminService {
     const start = from ? new Date(from) : (() => { const d = new Date(); d.setDate(d.getDate() - 29); return d; })();
     const end = to ? new Date(to) : new Date();
 
-    const vendors = await this.prisma.vendor.findMany({
-      include: {
-        order_items: {
-          where: { created_at: { gte: start, lte: end }, status: { not: 'rejected' } },
-          select: { total_price: true, unit_price: true, modifier_price: true },
-        },
+    // Item totals are tax-exclusive. This method used to report `tax = revenue * 0.0825`
+    // and `net = revenue * (1 - 0.0825)` from a hard-coded constant, so it understated
+    // every booth's takings by the tax rate and double-counted tax against the daily
+    // summary, which uses the stored `tax_amount`. The stored tax is apportioned across
+    // the order's items instead, so the by-vendor tab reconciles with the daily tab.
+    const items = await this.prisma.orderItem.findMany({
+      where: {
+        created_at: { gte: start, lte: end },
+        status: { not: 'rejected' },
+        order: { status: { not: 'cancelled' } },
+      },
+      select: {
+        total_price: true,
+        vendor_id: true,
+        vendor: { select: { name: true } },
+        order: { select: { subtotal: true, tax_amount: true, id: true } },
       },
     });
 
-    return vendors
-      .map((v) => ({
-        vendor_id: v.id,
-        vendor_name: v.name,
-        orders: v.order_items.length,
-        revenue: v.order_items.reduce((s, i) => s + i.total_price, 0),
-        tax: v.order_items.reduce((s, i) => s + i.total_price, 0) * 0.0825,
-        net: v.order_items.reduce((s, i) => s + i.total_price, 0) * (1 - 0.0825),
-      }))
+    const byVendor = new Map<
+      string,
+      { vendor_id: string; vendor_name: string; order_ids: Set<string>; net: number; tax: number }
+    >();
+
+    for (const item of items) {
+      const entry = byVendor.get(item.vendor_id) ?? {
+        vendor_id: item.vendor_id,
+        vendor_name: item.vendor.name,
+        order_ids: new Set<string>(),
+        net: 0,
+        tax: 0,
+      };
+      entry.order_ids.add(item.order.id);
+      entry.net += item.total_price;
+      // Share of the order's stored tax, by this line's share of the order subtotal.
+      if (item.order.subtotal > 0) {
+        entry.tax += item.order.tax_amount * (item.total_price / item.order.subtotal);
+      }
+      byVendor.set(item.vendor_id, entry);
+    }
+
+    return Array.from(byVendor.values())
+      .map((v) => {
+        const net = money(v.net);
+        const tax = money(v.tax);
+        return {
+          vendor_id: v.vendor_id,
+          vendor_name: v.vendor_name,
+          // Distinct orders the booth appeared in, not order lines.
+          orders: v.order_ids.size,
+          revenue: money(net + tax),
+          tax,
+          net,
+        };
+      })
       .sort((a, b) => b.revenue - a.revenue);
   }
 
@@ -670,29 +717,10 @@ export class AdminService {
     };
   }
 
-  async validatePromoCode(dto: ValidatePromoDto) {
-    const promo = await this.prisma.promotion.findFirst({
-      where: {
-        code: dto.code.toUpperCase(),
-        is_active: true,
-        valid_from: { lte: new Date() },
-        valid_to: { gte: new Date() },
-      },
-    });
-
-    if (!promo) return { valid: false, reason: 'Invalid or expired code' };
-    if (promo.max_uses && promo.current_uses >= promo.max_uses) return { valid: false, reason: 'Code has reached max uses' };
-    if (promo.min_order_amount && dto.subtotal < promo.min_order_amount) {
-      return { valid: false, reason: `Minimum order $${promo.min_order_amount.toFixed(2)} required` };
-    }
-    if (promo.vendor_id && promo.vendor_id !== dto.vendor_id) return { valid: false, reason: 'Code not valid for this vendor' };
-
-    const discount_amount = promo.type === 'percent'
-      ? Math.min(dto.subtotal * (promo.value / 100), dto.subtotal)
-      : Math.min(promo.value, dto.subtotal);
-
-    return { valid: true, discount_amount, promotion: promo };
-  }
+  // validatePromoCode lived here as a second implementation of the promo rules, behind
+  // a route the global guard made unreachable. The menu module's POST /promos/validate is
+  // the one public validator; OrdersService.create re-checks the same rules when the
+  // order is placed.
 
   // ─── Audit Log ───────────────────────────────────────────────────────────────
 
@@ -853,6 +881,8 @@ export class AdminService {
     } else {
       updated = await this.prisma.foodVillage.create({ data: { name: dto.food_village_name ?? 'Food Port', tax_rate: dto.tax_rate ?? 0.0825 } });
     }
+    // Drop the cached tax rate so the next order prices with the new one.
+    this.settings.invalidate();
     await this.logAudit(actor, 'settings.update', 'config', updated.id, dto as Record<string, unknown>);
     return updated;
   }

@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
+import { ValidatePromoCodeDto } from './dto/validate-promo.dto';
 
 @Injectable()
 export class MenuService {
@@ -99,7 +100,13 @@ export class MenuService {
     return this.formatMenuItemDetail(item);
   }
 
-  async validatePromoCode(code: string, subtotal: number) {
+  /**
+   * The one public promo validator. Its rules must stay in step with
+   * `OrdersService.resolvePromotion`, which re-checks them when the order is placed —
+   * this answer is a quote, not an authorisation.
+   */
+  async validatePromoCode(dto: ValidatePromoCodeDto) {
+    const { code, subtotal } = dto;
     const now = new Date();
     const promo = await this.prisma.promotion.findFirst({
       where: {
@@ -117,7 +124,12 @@ export class MenuService {
     }
 
     if (promo.min_order_amount !== null && subtotal < promo.min_order_amount) {
-      throw new BadRequestException(`Minimum order amount $${promo.min_order_amount.toFixed(2)} required`);
+      throw new BadRequestException(`Minimum order amount ${promo.min_order_amount.toFixed(2)} required`);
+    }
+
+    // Booth-specific codes were ignored here while the admin copy enforced them.
+    if (promo.vendor_id && promo.vendor_id !== dto.vendor_id) {
+      throw new BadRequestException('Promo code is not valid for this booth');
     }
 
     const discount =

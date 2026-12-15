@@ -13,7 +13,7 @@ import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decor
 import {
   CreateVendorDto, UpdateVendorDto, VendorStatusDto,
   CreateStaffDto, UpdateOrderStatusDto, CancelOrderDto,
-  CreatePromotionDto, UpdatePromotionDto, ValidatePromoDto, CashLogDto,
+  CreatePromotionDto, UpdatePromotionDto, CashLogDto,
   CreateUserDto, UpdateUserDto, SystemSettingsDto,
 } from './dto/admin.dto';
 
@@ -340,15 +340,9 @@ export class HealthController {
   }
 }
 
-// ── Promo validation (public customer-facing) ─────────────────────────────────
-@SkipThrottle({ auth: true, order: true })
-@Controller('promotions')
-export class PromotionsPublicController {
-  constructor(private adminService: AdminService) {}
-
-  @Post('validate')
-  @HttpCode(HttpStatus.OK)
-  validatePromo(@Body() dto: ValidatePromoDto) {
-    return this.adminService.validatePromoCode(dto);
-  }
-}
+// Promo validation lives in the menu module as the public `POST /promos/validate`.
+// A second `POST /promotions/validate` used to be declared here and described as
+// "public customer-facing", but carried no @Public() marker — so the global
+// JwtAuthGuard answered 401 for every customer and the route was dead. It also
+// duplicated the menu module's rules with different behaviour (returning
+// `valid: false` instead of throwing, and ignoring vendor_id). One route, one rule set.

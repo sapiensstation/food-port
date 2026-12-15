@@ -1,13 +1,19 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCartStore } from '@/store/cartStore';
 import { useUIStore } from '@/store/uiStore';
-import { apiPost } from '@/lib/api';
+import { apiFetch, apiPost } from '@/lib/api';
 import type { Order } from '@/types';
 import Button from '@/components/ui/Button';
 import PageTransition from '@/components/ui/PageTransition';
+
+interface PublicSettings {
+  name: string;
+  tax_rate: number;
+  currency: string;
+}
 
 interface PromoResult {
   promotion_id: string;
@@ -19,7 +25,7 @@ interface PromoResult {
 
 export default function CartPage() {
   const router = useRouter();
-  const { items, sessionId, tableId, updateQuantity, removeItem, clearCart, subtotal, tax, total, itemsByVendor } =
+  const { items, sessionId, tableId, taxRate, setTaxRate, updateQuantity, removeItem, clearCart, subtotal, itemsByVendor } =
     useCartStore();
   const addToast = useUIStore((s) => s.addToast);
   const [placing, setPlacing] = useState(false);
@@ -30,17 +36,36 @@ export default function CartPage() {
   const vendorGroups = itemsByVendor();
   const isEmpty = items.length === 0;
 
-  const discountedTotal = promoResult
-    ? Math.max(0, total() - promoResult.discount_amount)
-    : total();
+  // The rate the API will actually charge with. Quoting from a constant in the browser
+  // is how the cart total and the receipt came to disagree.
+  useEffect(() => {
+    apiFetch<PublicSettings>('/settings')
+      .then((s) => setTaxRate(s.tax_rate))
+      .catch(() => {
+        // Keep the last known rate; the server is the authority on the charged total.
+      });
+  }, [setTaxRate]);
+
+  // Must mirror OrdersService.create: the discount comes off the subtotal, and tax is
+  // charged on what is left. Subtracting it from the taxed total instead would quote a
+  // figure the API never charges.
+  const discount = promoResult?.discount_amount ?? 0;
+  const taxableAmount = Math.max(0, subtotal() - discount);
+  const displayTax = taxableAmount * taxRate;
+  const discountedTotal = taxableAmount + displayTax;
 
   async function applyPromo() {
     if (!promoCode.trim()) return;
     setPromoLoading(true);
     try {
+      const vendorIds = Object.keys(vendorGroups);
       const result = await apiPost<PromoResult>('/promos/validate', {
         code: promoCode.trim(),
-        subtotal: subtotal(),
+        // Rounded to cents: the API validates `subtotal` as a 2-decimal number.
+        subtotal: Math.round(subtotal() * 100) / 100,
+        // Booth-specific codes need to know the booth. Only meaningful for a
+        // single-booth cart; a mixed cart is re-checked server-side on placement.
+        ...(vendorIds.length === 1 ? { vendor_id: vendorIds[0] } : {}),
       });
       setPromoResult(result);
       addToast({ message: `${result.code} applied — $${result.discount_amount.toFixed(2)} off!`, type: 'success' });
@@ -229,8 +254,8 @@ export default function CartPage() {
             <span className="font-mono">${subtotal().toFixed(2)}</span>
           </div>
           <div className="flex justify-between text-sm font-body text-brand-dim">
-            <span>Tax (8.25%)</span>
-            <span className="font-mono">${tax().toFixed(2)}</span>
+            <span>Tax ({(taxRate * 100).toFixed(2).replace(/\.00$/, '')}%)</span>
+            <span className="font-mono">${displayTax.toFixed(2)}</span>
           </div>
           {promoResult && (
             <div className="flex justify-between text-sm font-body text-green-400">

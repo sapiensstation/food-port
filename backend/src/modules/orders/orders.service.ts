@@ -2,8 +2,7 @@ import { Injectable, NotFoundException, ConflictException, BadRequestException }
 import { PrismaService } from '../../database/prisma.service';
 import { CreateOrderDto, CartItemDto } from './dto/create-order.dto';
 import { OrderStatus, OrderItemStatus } from '@prisma/client';
-
-const TAX_RATE = 0.0825; // Oklahoma default
+import { SettingsService } from '../settings/settings.service';
 
 // Valid state machine transitions for order items
 const ITEM_TRANSITIONS: Record<OrderItemStatus, OrderItemStatus[]> = {
@@ -15,9 +14,17 @@ const ITEM_TRANSITIONS: Record<OrderItemStatus, OrderItemStatus[]> = {
   rejected: [],
 };
 
+/** Money is stored as Float, so every computed amount is rounded to cents once. */
+function money(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
 @Injectable()
 export class OrdersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private settings: SettingsService,
+  ) {}
 
   async create(dto: CreateOrderDto) {
     // Idempotency check
@@ -45,15 +52,28 @@ export class OrdersService {
     // Validate & price all cart items
     const priced = await this.priceCartItems(dto.items);
 
-    const subtotal = priced.reduce((sum, i) => sum + i.totalPrice, 0);
-    const taxAmount = Math.round(subtotal * TAX_RATE * 100) / 100;
-    const total = Math.round((subtotal + taxAmount) * 100) / 100;
+    const subtotal = money(priced.reduce((sum, i) => sum + i.totalPrice, 0));
+
+    // Revalidated server-side: the client sends only the promotion id, never the amount.
+    // A validated code used to be discarded here entirely — `create` computed the total
+    // from items and tax alone, wrote no OrderPromotion row, and charged the customer the
+    // undiscounted amount they had just been told was reduced.
+    const promo = await this.resolvePromotion(dto.promotion_id, subtotal, priced);
+    const discount = promo?.discount_amount ?? 0;
+    const taxableAmount = money(Math.max(0, subtotal - discount));
+
+    // Tax follows the discounted amount, and the rate comes from the food court config
+    // rather than a constant compiled into the service.
+    const taxRate = await this.settings.getTaxRate();
+    const taxAmount = money(taxableAmount * taxRate);
+    const total = money(taxableAmount + taxAmount);
 
     // Generate token number (daily sequence)
     const tokenDate = new Date().toISOString().slice(0, 10);
     const tokenNumber = await this.nextTokenNumber(tokenDate);
 
-    const order = await this.prisma.order.create({
+    const order = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.order.create({
       data: {
         token_number: tokenNumber,
         token_date: tokenDate,
@@ -62,10 +82,17 @@ export class OrdersService {
         waiter_id: dto.waiter_id ?? null,
         idempotency_key: dto.idempotency_key,
         special_notes: dto.special_notes ?? null,
-        subtotal: Math.round(subtotal * 100) / 100,
+        subtotal,
         tax_amount: taxAmount,
         total,
         status: 'pending',
+        ...(promo
+          ? {
+              promotions: {
+                create: { promotion_id: promo.id, discount_amount: discount },
+              },
+            }
+          : {}),
         items: {
           create: priced.map((pi) => ({
             vendor_id: pi.vendorId,
@@ -91,17 +118,87 @@ export class OrdersService {
           create: { from_status: null, to_status: 'pending' },
         },
       },
-      include: {
-        items: {
-          include: {
-            modifiers: true,
-            vendor: { select: { name: true, booth_color: true } },
+        include: {
+          items: {
+            include: {
+              modifiers: true,
+              vendor: { select: { name: true, booth_color: true } },
+            },
           },
         },
-      },
+      });
+
+      if (promo) {
+        // `current_uses` was never incremented anywhere in the codebase, so both
+        // validators' `current_uses >= max_uses` check never tripped and a
+        // "first 50 customers" code stayed good forever. The guard in the `where`
+        // clause makes the increment atomic: two orders racing for the last use
+        // cannot both succeed.
+        const bumped = await tx.promotion.updateMany({
+          where: {
+            id: promo.id,
+            is_active: true,
+            ...(promo.max_uses !== null ? { current_uses: { lt: promo.max_uses } } : {}),
+          },
+          data: { current_uses: { increment: 1 } },
+        });
+        if (bumped.count === 0) {
+          throw new ConflictException('Promo code usage limit reached');
+        }
+      }
+
+      return created;
     });
 
     return this.formatOrder(order);
+  }
+
+  /**
+   * Re-checks a promotion server-side and returns the discount to apply, or null when no
+   * code was sent. Every rule is re-evaluated here: the client is only trusted for the id.
+   */
+  private async resolvePromotion(
+    promotionId: string | undefined,
+    subtotal: number,
+    priced: Array<{ vendorId: string }>,
+  ): Promise<{ id: string; max_uses: number | null; discount_amount: number } | null> {
+    if (!promotionId) return null;
+
+    const now = new Date();
+    const promo = await this.prisma.promotion.findFirst({
+      where: {
+        id: promotionId,
+        is_active: true,
+        valid_from: { lte: now },
+        valid_to: { gte: now },
+      },
+    });
+    if (!promo) throw new BadRequestException('Invalid or expired promo code');
+
+    if (promo.max_uses !== null && promo.current_uses >= promo.max_uses) {
+      throw new BadRequestException('Promo code usage limit reached');
+    }
+    if (promo.min_order_amount !== null && subtotal < promo.min_order_amount) {
+      throw new BadRequestException(
+        `Minimum order amount of ${promo.min_order_amount.toFixed(2)} required`,
+      );
+    }
+    // A booth-specific code only applies to an order containing that booth's items.
+    if (promo.vendor_id && !priced.some((i) => i.vendorId === promo.vendor_id)) {
+      throw new BadRequestException('Promo code is not valid for the booths in this order');
+    }
+
+    const discount =
+      promo.type === 'percent'
+        ? Math.min(subtotal * (promo.value / 100), subtotal)
+        : Math.min(promo.value, subtotal);
+
+    return {
+      id: promo.id,
+      max_uses: promo.max_uses,
+      // Never negative, never more than the subtotal, whatever the stored value is.
+      discount_amount: money(Math.max(0, discount)),
+    };
   }
 
   async findOne(orderId: string) {
@@ -243,27 +340,92 @@ export class OrdersService {
     return (last?.token_number ?? 0) + 1;
   }
 
+  /**
+   * Prices a cart against the database. Nothing from the client is trusted: the price,
+   * the modifiers and the group rules are all read server-side.
+   *
+   * A modifier used to be looked up by id alone, never checked to belong to one of the
+   * item's own modifier groups or even to the same booth — so a caller could attach any
+   * modifier id, including another booth's negative price adjustment, and cut the price
+   * of any item to nothing. Availability and the groups' min/max were not checked either,
+   * so a pizza could be ordered with no size.
+   */
   private async priceCartItems(items: CartItemDto[]) {
     return Promise.all(items.map(async (item) => {
       const menuItem = await this.prisma.menuItem.findFirst({
         where: { id: item.menu_item_id, vendor_id: item.vendor_id, is_deleted: false },
+        include: {
+          modifier_group_links: {
+            include: {
+              modifier_group: { include: { modifiers: true } },
+            },
+          },
+        },
       });
       if (!menuItem) throw new NotFoundException(`Menu item ${item.menu_item_id} not found`);
       if (!menuItem.is_available) throw new BadRequestException(`Item "${menuItem.name}" is sold out`);
 
+      // Only the groups actually linked to this item, and only while the group is active.
+      const groups = menuItem.modifier_group_links
+        .map((link) => link.modifier_group)
+        .filter((group) => group.is_active);
+
+      // id -> the modifier and the group it belongs to. A modifier outside this map is
+      // not orderable with this item, whoever owns it.
+      const allowed = new Map<string, { modifier: (typeof groups)[number]['modifiers'][number]; group: (typeof groups)[number] }>();
+      for (const group of groups) {
+        for (const modifier of group.modifiers) {
+          allowed.set(modifier.id, { modifier, group });
+        }
+      }
+
       const modifierDetails: { id: string; name: string; price: number; quantity: number }[] = [];
+      const perGroupCount = new Map<string, number>();
       let modifierPrice = 0;
 
       for (const mod of item.modifiers) {
-        const modifier = await this.prisma.modifier.findUnique({ where: { id: mod.modifier_id } });
-        if (!modifier) throw new NotFoundException(`Modifier ${mod.modifier_id} not found`);
-        const linePrice = modifier.price_adjustment * mod.quantity;
-        modifierPrice += linePrice;
-        modifierDetails.push({ id: modifier.id, name: modifier.name, price: modifier.price_adjustment, quantity: mod.quantity });
+        const match = allowed.get(mod.modifier_id);
+        if (!match) {
+          throw new BadRequestException(
+            `Modifier ${mod.modifier_id} is not available for "${menuItem.name}"`,
+          );
+        }
+        if (!match.modifier.is_available) {
+          throw new BadRequestException(`Option "${match.modifier.name}" is sold out`);
+        }
+
+        perGroupCount.set(
+          match.group.id,
+          (perGroupCount.get(match.group.id) ?? 0) + mod.quantity,
+        );
+
+        modifierPrice += match.modifier.price_adjustment * mod.quantity;
+        modifierDetails.push({
+          id: match.modifier.id,
+          name: match.modifier.name,
+          price: match.modifier.price_adjustment,
+          quantity: mod.quantity,
+        });
+      }
+
+      // Group rules, enforced here because the customer screen does not check them.
+      for (const group of groups) {
+        const selected = perGroupCount.get(group.id) ?? 0;
+        const min = group.is_required ? Math.max(1, group.min_selections) : group.min_selections;
+        if (selected < min) {
+          throw new BadRequestException(
+            `"${menuItem.name}" requires at least ${min} selection(s) from "${group.name}"`,
+          );
+        }
+        if (group.max_selections > 0 && selected > group.max_selections) {
+          throw new BadRequestException(
+            `"${menuItem.name}" allows at most ${group.max_selections} selection(s) from "${group.name}"`,
+          );
+        }
       }
 
       const unitTotal = menuItem.price;
-      const lineTotal = Math.round((unitTotal + modifierPrice) * item.quantity * 100) / 100;
+      const lineTotal = money((unitTotal + modifierPrice) * item.quantity);
 
       return {
         vendorId: item.vendor_id,
@@ -271,7 +433,7 @@ export class OrdersService {
         itemName: menuItem.name,
         quantity: item.quantity,
         unitPrice: unitTotal,
-        modifierPrice: Math.round(modifierPrice * 100) / 100,
+        modifierPrice: money(modifierPrice),
         totalPrice: lineTotal,
         prepTime: menuItem.prep_time_minutes,
         specialInstructions: item.special_instructions,

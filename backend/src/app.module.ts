@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_INTERCEPTOR, APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import configuration, { validateEnv } from './config/configuration';
+import { SettingsModule } from './modules/settings/settings.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { MenuModule } from './modules/menu/menu.module';
@@ -24,6 +25,7 @@ import { Reflector } from '@nestjs/core';
       { name: 'auth',  ttl: 60000, limit: 5 },      // 5 req/min auth (applied per-route)
       { name: 'order', ttl: 60000, limit: 30 },     // 30 req/min orders (applied per-route)
     ]),
+    SettingsModule,
     AuthModule,
     SessionsModule,
     MenuModule,

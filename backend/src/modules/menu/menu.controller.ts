@@ -1,7 +1,8 @@
-import { Controller, Get, Post, Body, Param, Query, SetMetadata } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, SetMetadata, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiQuery } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { MenuService } from './menu.service';
+import { ValidatePromoCodeDto } from './dto/validate-promo.dto';
 
 const Public = () => SetMetadata('isPublic', true);
 
@@ -41,9 +42,14 @@ export class MenuController {
     return this.menuService.getMenuItemDetail(itemId);
   }
 
+  // Throttled per IP: a public validator that answers "valid"/"invalid" for an arbitrary
+  // string is a code-guessing oracle, and this route used to skip the limiter entirely.
   @Public()
+  @SkipThrottle({ auth: false, order: true })
+  @Throttle({ auth: { ttl: 60000, limit: 10 } })
   @Post('promos/validate')
-  validatePromo(@Body() body: { code: string; subtotal: number }) {
-    return this.menuService.validatePromoCode(body.code, body.subtotal);
+  @HttpCode(HttpStatus.OK)
+  validatePromo(@Body() dto: ValidatePromoCodeDto) {
+    return this.menuService.validatePromoCode(dto);
   }
 }
