@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
-import { apiFetch, apiPatch, apiPost, apiDelete } from '@/lib/api';
+import { apiFetch, apiPatch, apiPost, apiPut, apiDelete } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import { useUIStore } from '@/store/uiStore';
 import type { MenuCategory, MenuItem, ModifierGroup, Modifier } from '@/types';
@@ -385,12 +385,19 @@ function MenuItemFormModal({
         description: form.description || null,
         price: parseFloat(form.base_price),
         category_id: form.category_id,
-        prep_time_minutes: form.prep_time_minutes ? parseInt(form.prep_time_minutes) : null,
         dietary_tags: form.dietary_tags,
         image_url: form.image_url || null,
+        // Omitted entirely when blank. Sending `prep_time_minutes: null` for a field the
+        // form lets the vendor skip got an opaque 400 from @IsInt() @Min(1); the API
+        // now falls back to its own default when the key is absent.
+        ...(form.prep_time_minutes
+          ? { prep_time_minutes: parseInt(form.prep_time_minutes, 10) }
+          : {}),
       };
       if (item) {
-        await apiPatch(`/vendor/menu-items/${item.id}`, payload);
+        // The controller registers PUT, not PATCH — editing an item always 404'd, so
+        // price and description changes never reached the server.
+        await apiPut(`/vendor/menu-items/${item.id}`, payload);
       } else {
         await apiPost('/vendor/menu-items', payload);
       }

@@ -1,4 +1,7 @@
-import { IsString, IsNumber, IsUUID, IsOptional, IsArray, IsBoolean, Min, IsInt, IsNotEmpty } from 'class-validator';
+import { IsString, IsNumber, IsUUID, IsOptional, IsArray, IsBoolean, Min, IsInt, IsNotEmpty, IsUrl, ValidateIf } from 'class-validator';
+
+/** Default prep time, matching the schema's own default on MenuItem.prep_time_minutes. */
+export const DEFAULT_PREP_TIME_MINUTES = 10;
 
 export class CreateMenuItemDto {
   @IsString()
@@ -15,9 +18,12 @@ export class CreateMenuItemDto {
   @IsUUID()
   category_id: string;
 
+  // Optional with a default: the form lets the vendor skip Prep Time, and a required
+  // @IsInt() @Min(1) answered an opaque 400 for a field they were allowed to leave blank.
+  @IsOptional()
   @IsInt()
   @Min(1)
-  prep_time_minutes: number;
+  prep_time_minutes?: number;
 
   @IsOptional()
   @IsArray()
@@ -26,6 +32,14 @@ export class CreateMenuItemDto {
   @IsOptional()
   @IsArray()
   allergens?: string[];
+
+  // The form always posted image_url, which this DTO did not declare — and the global
+  // pipe runs with forbidNonWhitelisted, so every create was rejected 400, even when no
+  // image was picked, because the payload sent image_url: null.
+  @IsOptional()
+  @ValidateIf((_o, value) => value !== null)
+  @IsUrl({ require_tld: false })
+  image_url?: string | null;
 
   @IsOptional()
   @IsArray()
@@ -40,6 +54,7 @@ export class UpdateMenuItemDto {
   @IsOptional() @IsInt() @Min(1) prep_time_minutes?: number;
   @IsOptional() @IsArray() dietary_tags?: string[];
   @IsOptional() @IsArray() allergens?: string[];
+  @IsOptional() @ValidateIf((_o, value) => value !== null) @IsUrl({ require_tld: false }) image_url?: string | null;
   @IsOptional() @IsArray() modifier_group_ids?: string[];
 }
 

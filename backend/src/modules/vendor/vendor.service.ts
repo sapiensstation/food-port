@@ -6,6 +6,7 @@ import {
   CreateCategoryDto, UpdateCategoryDto,
   CreateModifierGroupDto, UpdateModifierGroupDto, CreateModifierDto,
   UpdateVendorSettingsDto, UpdateVendorStatusDto,
+  DEFAULT_PREP_TIME_MINUTES,
 } from './dto/create-menu-item.dto';
 
 @Injectable()
@@ -221,9 +222,11 @@ export class VendorService {
         name: dto.name,
         description: dto.description,
         price: dto.price,
-        prep_time_minutes: dto.prep_time_minutes,
+        prep_time_minutes: dto.prep_time_minutes ?? DEFAULT_PREP_TIME_MINUTES,
         dietary_tags: dto.dietary_tags ?? [],
         allergens: dto.allergens ?? [],
+        // Declared by the DTO and persisted: the form has always sent it.
+        image_url: dto.image_url ?? null,
         ...(dto.modifier_group_ids?.length
           ? { modifier_group_links: { create: dto.modifier_group_ids.map((id) => ({ modifier_group_id: id })) } }
           : {}),
