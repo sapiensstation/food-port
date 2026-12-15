@@ -10,17 +10,17 @@ import Modal from '@/components/ui/Modal';
 // ─── System audit ────────────────────────────────────────────────────────────
 
 const ACTION_COLOR: Record<string, string> = {
-  'order.cancel': '#EF4444',
-  'vendor.delete': '#EF4444',
-  'vendor.suspend': '#F59E0B',
-  'promotion.delete': '#EF4444',
-  'staff.remove': '#EF4444',
-  'vendor.create': '#10B981',
-  'promotion.create': '#10B981',
-  'vendor.update': '#3B82F6',
-  'order.status_update': '#3B82F6',
-  'promotion.update': '#3B82F6',
-  'cash.log': '#8B5CF6',
+  'order.cancel': '#7A1C1C',
+  'vendor.delete': '#7A1C1C',
+  'vendor.suspend': '#B06E0F',
+  'promotion.delete': '#7A1C1C',
+  'staff.remove': '#7A1C1C',
+  'vendor.create': '#1F6B4F',
+  'promotion.create': '#1F6B4F',
+  'vendor.update': '#2E5E6E',
+  'order.status_update': '#2E5E6E',
+  'promotion.update': '#2E5E6E',
+  'cash.log': '#6E4A6B',
 };
 
 interface AuditResult { logs: AuditLog[]; total: number; page: number; pages: number; }
@@ -44,24 +44,24 @@ interface VendorFeedback {
 }
 
 const SEVERITY_CONFIG: Record<string, { label: string; color: string; bg: string; order: number }> = {
-  critical: { label: 'Critical', color: '#EF4444', bg: 'rgba(239,68,68,0.12)', order: 1 },
-  high:     { label: 'High',     color: '#F97316', bg: 'rgba(249,115,22,0.12)', order: 2 },
-  medium:   { label: 'Medium',   color: '#F59E0B', bg: 'rgba(245,158,11,0.12)', order: 3 },
-  low:      { label: 'Low',      color: '#6EE7B7', bg: 'rgba(110,231,183,0.12)', order: 4 },
+  critical: { label: 'Critical', color: '#7A1C1C', bg: 'rgba(239,68,68,0.12)', order: 1 },
+  high:     { label: 'High',     color: '#A1552F', bg: 'rgba(249,115,22,0.12)', order: 2 },
+  medium:   { label: 'Medium',   color: '#B06E0F', bg: 'rgba(245,158,11,0.12)', order: 3 },
+  low:      { label: 'Low',      color: '#8FBFA6', bg: 'rgba(143,191,166,0.14)', order: 4 },
 };
 
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  pending:      { label: 'Pending',     color: '#888888' },
-  acknowledged: { label: 'Seen',        color: '#3B82F6' },
-  in_progress:  { label: 'In Progress', color: '#8B5CF6' },
-  resolved:     { label: 'Resolved',    color: '#10B981' },
-  dismissed:    { label: 'Dismissed',   color: '#4B5563' },
+  pending:      { label: 'Pending',     color: '#7A6F60' },
+  acknowledged: { label: 'Seen',        color: '#2E5E6E' },
+  in_progress:  { label: 'In Progress', color: '#6E4A6B' },
+  resolved:     { label: 'Resolved',    color: '#1F6B4F' },
+  dismissed:    { label: 'Dismissed',   color: '#5A5248' },
 };
 
 const TYPE_CONFIG: Record<string, { label: string; icon: string; color: string }> = {
-  complaint:  { label: 'Complaint',  icon: '⚠️', color: '#EF4444' },
-  positive:   { label: 'Positive',   icon: '✅', color: '#10B981' },
-  suggestion: { label: 'Suggestion', icon: '💡', color: '#F59E0B' },
+  complaint:  { label: 'Complaint',  icon: '⚠️', color: '#7A1C1C' },
+  positive:   { label: 'Positive',   icon: '✅', color: '#1F6B4F' },
+  suggestion: { label: 'Suggestion', icon: '💡', color: '#B06E0F' },
 };
 
 function currentMonth() {
@@ -462,7 +462,7 @@ export default function AdminAuditPage() {
                             <span className="px-2 py-0.5 rounded-full text-xs bg-brand-steel text-brand-dim capitalize">{log.actor_role.replace('_', ' ')}</span>
                           </td>
                           <td className="px-4 py-3">
-                            <span className="font-mono text-xs font-semibold" style={{ color: ACTION_COLOR[log.action] ?? '#888888' }}>
+                            <span className="font-mono text-xs font-semibold" style={{ color: ACTION_COLOR[log.action] ?? '#7A6F60' }}>
                               {log.action}
                             </span>
                           </td>

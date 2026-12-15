@@ -7,8 +7,8 @@ import Spinner from '@/components/ui/Spinner';
 import GlassCard from '@/components/ui/GlassCard';
 
 const STATUS_COLOR: Record<string, string> = {
-  pending: '#F59E0B', accepted: '#F59E0B', preparing: '#8B5CF6',
-  ready: '#10B981', completed: '#6B7280', cancelled: '#EF4444', rejected: '#EF4444',
+  pending: '#B06E0F', accepted: '#B06E0F', preparing: '#6E4A6B',
+  ready: '#1F6B4F', completed: '#7A6F60', cancelled: '#7A1C1C', rejected: '#7A1C1C',
 };
 
 export default function AdminDashboardPage() {

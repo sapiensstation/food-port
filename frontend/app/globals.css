@@ -1,53 +1,96 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Lora:ital,wght@0,400..700;1,400..700&family=Poppins:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
 
+/* ============================================================
+   NINIVE THEME
+   Palette: gold / forest / cream / oxblood on warm paper.
+   Display serif (Fraunces) + reading serif (Lora) + UI sans (Poppins).
+   Square corners, zero shadows, generous whitespace.
+
+   CONTRAST RULE (do not break):
+     --color-brand-gold (#E4B16B) is for DARK backgrounds only
+       (forest / ink) — 4.5:1 to 10:1.
+     On light surfaces use --color-brand-gold-ink (#8A6520) — 4.4:1 to 4.9:1.
+     Never put white text on gold (1.94:1).
+   ============================================================ */
+
 @theme inline {
-  /* Brand colors — light mint POS theme */
-  --color-brand-bg: #F4F7F5;        /* canvas */
-  --color-brand-card: #FFFFFF;      /* surface */
-  --color-brand-steel: #EEF4F1;     /* surface hover / alt */
-  --color-brand-chrome: #6B756F;    /* secondary text */
-  --color-brand-orange: #58D0A2;    /* primary (mint) */
-  --color-brand-yellow: #F3C98B;    /* warning */
-  --color-brand-white: #15181A;     /* primary ink (text on light bg) */
-  --color-brand-dim: #97A19C;       /* muted text */
+  /* --- Core surfaces --- */
+  --color-brand-bg: #F1E8DF;        /* cream canvas */
+  --color-brand-card: #FBF6F0;      /* warm paper surface */
+  --color-brand-steel: #EDE2D6;     /* sand — hover / alt row */
+  --color-brand-chrome: #5A5248;    /* secondary text   6.3:1 on cream */
+  --color-brand-orange: #125544;    /* PRIMARY — forest  8.7:1 w/ white */
+  --color-brand-yellow: #B06E0F;    /* warning — burnt amber */
+  --color-brand-white: #050A25;     /* INK — navy-black 16.1:1 on cream */
+  --color-brand-dim: #7A6F60;       /* muted text */
 
-  /* Extended semantic tokens */
-  --color-brand-border: #E3ECE6;
-  --color-brand-primary-hover: #48C691;
-  --color-brand-primary-light: #DDF8EC;
-  --color-brand-success: #58D0A2;
-  --color-brand-danger: #E4685F;
-  --color-brand-danger-light: #FBE7E5;
-  --color-brand-info: #6FA8E8;
+  /* --- Ninive accents --- */
+  --color-brand-gold: #E4B16B;      /* accent — DARK BACKGROUNDS ONLY */
+  --color-brand-gold-ink: #8A6520;  /* gold-toned text on light surfaces */
+  --color-brand-gold-deep: #6E5018; /* gold text, small sizes */
+  --color-brand-forest: #125544;    /* section band */
+  --color-brand-forest-deep: #0D3F33;
+  --color-brand-forest-night: #173F35;
+  --color-brand-oxblood: #7A1C1C;   /* the one loud CTA */
+  --color-brand-sand: #CBBDAB;      /* decorative — on dark only */
 
-  /* Booth colors */
-  --color-booth-1: #E63946;
-  --color-booth-2: #457B9D;
-  --color-booth-3: #F4A261;
-  --color-booth-4: #E9C46A;
-  --color-booth-5: #2A9D8F;
-  --color-booth-6: #E76F51;
-  --color-booth-7: #264653;
-  --color-booth-8: #6A994E;
-  --color-booth-9: #9B5DE5;
-  --color-booth-10: #CB4335;
+  /* --- Semantic --- */
+  --color-brand-border: #DCCEBE;
+  --color-brand-primary-hover: #0D3F33;
+  --color-brand-primary-light: #DCE8E2;
+  --color-brand-success: #1F6B4F;
+  --color-brand-danger: #7A1C1C;
+  --color-brand-danger-light: #F2DFD9;
+  --color-brand-info: #2E5E6E;
 
-  /* KDS status colors */
-  --color-kds-new: #E8A23D;
-  --color-kds-preparing: #8B5CF6;
-  --color-kds-ready: #10B981;
+  /* --- Booth colors — earthed to the Ninive palette, 10 distinct hues --- */
+  --color-booth-1: #8C2F2A;   /* terracotta   */
+  --color-booth-2: #2E5E6E;   /* teal slate   */
+  --color-booth-3: #B06E0F;   /* burnt amber  */
+  --color-booth-4: #8A6520;   /* antique gold */
+  --color-booth-5: #125544;   /* forest       */
+  --color-booth-6: #A1552F;   /* clay         */
+  --color-booth-7: #2A3550;   /* midnight     */
+  --color-booth-8: #5B6B33;   /* olive        */
+  --color-booth-9: #6E4A6B;   /* plum         */
+  --color-booth-10: #7A1C1C;  /* oxblood      */
 
-  /* Fonts — Poppins + Inter only, switchable via [data-font] on <html> */
-  --font-heading: 'Poppins', sans-serif;
-  --font-mono: 'Inter', monospace;
-  --font-body: 'Poppins', sans-serif;
+  /* --- KDS status — three clearly separated hues, readable across a kitchen --- */
+  --color-kds-new: #B06E0F;        /* amber    */
+  --color-kds-preparing: #6E4A6B;  /* plum     */
+  --color-kds-ready: #1F6B4F;      /* green    */
+
+  /* --- Type --- */
+  --font-heading: 'Fraunces', Georgia, serif;
+  --font-body: 'Lora', Georgia, serif;
+  --font-mono: 'Poppins', system-ui, sans-serif;  /* UI labels: uppercase, tracked */
+
+  /* --- Radius: Ninive is square. 3px max. --- */
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: 3px;
+  --radius-3xl: 3px;
+  --radius-4xl: 3px;
+
+  /* --- Elevation: Ninive uses none. Depth comes from color bands + imagery. --- */
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+  --shadow-2xl: none;
 }
 
+/* Alternate font mode (toggled by FontProvider via [data-font]) */
 :root[data-font='inter'] {
-  --font-heading: 'Inter', sans-serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'Inter', monospace;
+  --font-heading: 'Poppins', system-ui, sans-serif;
+  --font-body: 'Poppins', system-ui, sans-serif;
+  --font-mono: 'Poppins', system-ui, sans-serif;
 }
 
 *,
@@ -58,26 +101,90 @@
 
 html,
 body {
-  background: #F4F7F5;
-  color: #15181A;
+  background: #F1E8DF;
+  color: #050A25;
   font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.7;              /* Ninive body rhythm: 34/20 */
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Glass card utility — soft frosted white, light theme */
-.glass {
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(21, 24, 26, 0.06);
-  box-shadow: 0 4px 24px rgba(21, 24, 26, 0.05);
+/* Numbers stay scannable in a POS even with serif body text */
+body {
+  font-variant-numeric: tabular-nums;
 }
 
-/* Mint glow for token display */
+/* ---------- Display type ----------
+   Fraunces at 400, tight leading, no tracking — Ninive's headline voice. */
+h1, h2, h3, h4 {
+  font-family: var(--font-heading);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0;
+  color: var(--color-brand-white);
+}
+
+/* Gold headings only where a dark band is behind them */
+.on-dark h1, .on-dark h2, .on-dark h3, .on-dark h4 { color: var(--color-brand-gold); }
+.on-dark { color: #EDE2D6; }
+.on-dark .text-brand-chrome,
+.on-dark .text-brand-dim { color: var(--color-brand-sand); }
+
+/* Gold-toned heading on a LIGHT surface — uses the darkened gold */
+.heading-gold { color: var(--color-brand-gold-ink); }
+
+/* ---------- UI labels ----------
+   Ninive's nav voice: Poppins, uppercase, widely tracked, small. */
+.label-ui {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-weight: 600;
+  font-size: 0.75rem;
+}
+
+/* ---------- Surfaces ----------
+   Former frosted-glass card is now flat warm paper with a hairline rule. */
+.glass {
+  background: var(--color-brand-card);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--color-brand-border);
+  box-shadow: none;
+}
+
+/* Dark section band — the surface gold is allowed on */
+.band-forest {
+  background: var(--color-brand-forest);
+  color: #EDE2D6;
+}
+.band-night {
+  background: var(--color-brand-forest-night);
+  color: #EDE2D6;
+}
+
+/* ---------- Links ----------
+   Ninive's signature: no button chrome, just a ruled underline that
+   animates on hover. */
+.link-rule {
+  display: inline-block;
+  padding-bottom: 10px;
+  border-bottom: 1px solid currentColor;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: opacity 0.3s ease;
+}
+.link-rule:hover { opacity: 0.65; }
+
+/* Gold text glow, used for the order-token display */
 .token-glow {
-  text-shadow: 0 0 40px rgba(88, 208, 162, 0.55), 0 0 80px rgba(88, 208, 162, 0.28);
+  color: var(--color-brand-gold);
+  text-shadow: 0 0 40px rgba(228, 177, 107, 0.45), 0 0 80px rgba(228, 177, 107, 0.2);
 }
 
 @keyframes credit-gradient {
@@ -86,32 +193,46 @@ body {
   100% { background-position: 0% 50%; }
 }
 
-/* Interactive card — colorful border + soft shadow on hover, color set per-instance via --vc-border/--vc-shadow */
+/* Interactive card — Ninive has no shadows, so hover shifts the rule
+   and warms the surface instead of lifting. */
 .card-interactive {
   border: 1px solid var(--color-brand-border);
-  box-shadow: 0 1px 2px rgba(21, 24, 26, 0.03);
-  transition: border-color .24s ease, box-shadow .24s ease, transform .24s ease;
+  background: var(--color-brand-card);
+  box-shadow: none;
+  transition: border-color .3s ease, background-color .3s ease;
 }
 .card-interactive:hover {
-  border-color: var(--vc-border, var(--color-brand-orange));
-  box-shadow: 0 12px 28px -12px var(--vc-shadow, rgba(88, 208, 162, 0.25));
-  transform: translateY(-2px);
+  border-color: var(--vc-border, var(--color-brand-gold-ink));
+  background: var(--color-brand-steel);
 }
 
-/* Scrollbar styling */
+/* Ninive's one loud CTA: solid oxblood, square, white uppercase */
+.cta-solid {
+  background: var(--color-brand-oxblood);
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 600;
+  border-radius: 0;
+  transition: background-color .3s ease;
+}
+.cta-solid:hover { background: #5E1515; }
+
+/* Scrollbar */
 ::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
 ::-webkit-scrollbar-track {
-  background: #EEF4F1;
+  background: var(--color-brand-steel);
 }
 ::-webkit-scrollbar-thumb {
-  background: #C9D6CF;
-  border-radius: 2px;
+  background: var(--color-brand-sand);
+  border-radius: 0;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #58D0A2;
+  background: var(--color-brand-gold-ink);
 }
 
 /* Accessibility mode */
@@ -125,4 +246,9 @@ body {
 .a11y-mode a {
   min-height: 48px;
   min-width: 48px;
+}
+
+/* Motion: Ninive uses plain `ease` at 0.3s throughout */
+a, button {
+  transition-timing-function: ease;
 }

@@ -36,12 +36,12 @@ interface OrderDetail {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  pending: '#888888',
-  confirmed: '#3B82F6',
-  preparing: '#8B5CF6',
-  ready: '#10B981',
-  completed: '#6EE7B7',
-  cancelled: '#EF4444',
+  pending: '#7A6F60',
+  confirmed: '#2E5E6E',
+  preparing: '#6E4A6B',
+  ready: '#1F6B4F',
+  completed: '#8FBFA6',
+  cancelled: '#7A1C1C',
 };
 
 export default function OrderHistoryPage() {

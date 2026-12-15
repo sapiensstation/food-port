@@ -16,8 +16,8 @@ interface OrderDetail extends AdminOrder {
 
 const STATUSES: OrderStatus[] = ['pending', 'confirmed', 'partially_ready', 'ready', 'completed', 'cancelled'];
 const STATUS_COLOR: Record<string, string> = {
-  pending: '#F59E0B', confirmed: '#F59E0B', partially_ready: '#8B5CF6',
-  ready: '#10B981', completed: '#6B7280', cancelled: '#EF4444',
+  pending: '#B06E0F', confirmed: '#B06E0F', partially_ready: '#6E4A6B',
+  ready: '#1F6B4F', completed: '#7A6F60', cancelled: '#7A1C1C',
 };
 
 interface OrdersResult {
@@ -229,7 +229,7 @@ export default function AdminOrdersPage() {
                   {[
                     { label: 'Table', value: selected.table_number ? `T${selected.table_number}` : '—' },
                     { label: 'Status', value: selected.status.replace('_', ' '), color: STATUS_COLOR[selected.status] },
-                    { label: 'Total', value: `$${selected.total.toFixed(2)}`, color: '#F59E0B' },
+                    { label: 'Total', value: `$${selected.total.toFixed(2)}`, color: '#B06E0F' },
                   ].map((s) => (
                     <div key={s.label} className="bg-brand-bg/50 rounded-xl p-3">
                       <p className="text-xs text-brand-dim mb-0.5">{s.label}</p>

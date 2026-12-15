@@ -26,12 +26,12 @@ interface DashboardData {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  pending: '#888888',
-  confirmed: '#3B82F6',
-  preparing: '#8B5CF6',
-  ready: '#10B981',
-  completed: '#6EE7B7',
-  cancelled: '#EF4444',
+  pending: '#7A6F60',
+  confirmed: '#2E5E6E',
+  preparing: '#6E4A6B',
+  ready: '#1F6B4F',
+  completed: '#8FBFA6',
+  cancelled: '#7A1C1C',
 };
 
 function RevenueSparkline({ days }: { days: WeeklyDay[] }) {
@@ -48,7 +48,7 @@ function RevenueSparkline({ days }: { days: WeeklyDay[] }) {
         return (
           <g key={d.date}>
             <rect x={x} y={y} width={barW} height={h} rx={4}
-              fill={isToday ? '#F59E0B' : '#F59E0B44'} />
+              fill={isToday ? '#B06E0F' : '#B06E0F44'} />
             <text x={x + barW / 2} y={H + 14} textAnchor="middle" fontSize={9} fill="#888">
               {labels[i]}
             </text>
@@ -130,7 +130,7 @@ export default function DashboardPage() {
             <p className="text-xs text-brand-dim uppercase tracking-wider mb-1">Avg Rating</p>
             {data.avg_rating !== null ? (
               <>
-                <p className="text-3xl font-bold font-mono" style={{ color: '#FF6B35' }}>
+                <p className="text-3xl font-bold font-mono" style={{ color: '#A1552F' }}>
                   {data.avg_rating.toFixed(1)}
                   <span className="text-lg ml-1">★</span>
                 </p>

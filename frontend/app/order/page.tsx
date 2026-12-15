@@ -72,7 +72,7 @@ function WelcomeContent() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.28, duration: 0.4 }}
-          className="font-heading text-7xl text-brand-orange tracking-widest leading-none mb-6"
+          className="font-heading text-7xl heading-gold tracking-widest leading-none mb-6"
         >
           VILLAGE
         </motion.h1>

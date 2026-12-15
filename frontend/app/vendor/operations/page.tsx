@@ -54,18 +54,18 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key'];
 
 const SEVERITY_CONFIG: Record<string, { label: string; color: string; bg: string; order: number }> = {
-  critical: { label: 'Critical', color: '#EF4444', bg: 'rgba(239,68,68,0.12)', order: 1 },
-  high:     { label: 'High',     color: '#F97316', bg: 'rgba(249,115,22,0.12)', order: 2 },
-  medium:   { label: 'Medium',   color: '#F59E0B', bg: 'rgba(245,158,11,0.12)', order: 3 },
-  low:      { label: 'Low',      color: '#6EE7B7', bg: 'rgba(110,231,183,0.12)', order: 4 },
+  critical: { label: 'Critical', color: '#7A1C1C', bg: 'rgba(239,68,68,0.12)', order: 1 },
+  high:     { label: 'High',     color: '#A1552F', bg: 'rgba(249,115,22,0.12)', order: 2 },
+  medium:   { label: 'Medium',   color: '#B06E0F', bg: 'rgba(245,158,11,0.12)', order: 3 },
+  low:      { label: 'Low',      color: '#8FBFA6', bg: 'rgba(143,191,166,0.14)', order: 4 },
 };
 
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  pending:      { label: 'Pending',     color: '#888888' },
-  acknowledged: { label: 'Seen',        color: '#3B82F6' },
-  in_progress:  { label: 'In Progress', color: '#8B5CF6' },
-  resolved:     { label: 'Resolved',    color: '#10B981' },
-  dismissed:    { label: 'Dismissed',   color: '#4B5563' },
+  pending:      { label: 'Pending',     color: '#7A6F60' },
+  acknowledged: { label: 'Seen',        color: '#2E5E6E' },
+  in_progress:  { label: 'In Progress', color: '#6E4A6B' },
+  resolved:     { label: 'Resolved',    color: '#1F6B4F' },
+  dismissed:    { label: 'Dismissed',   color: '#5A5248' },
 };
 
 const TX_LABELS: Record<string, { label: string; icon: string }> = {
@@ -374,7 +374,7 @@ export default function OperationsPage() {
             const count = feedbackData.counts[type];
             const limit = feedbackData.limits[type];
             const pct = Math.min(100, (count / limit) * 100);
-            const colors = { complaint: '#EF4444', positive: '#10B981', suggestion: '#F59E0B' };
+            const colors = { complaint: '#7A1C1C', positive: '#1F6B4F', suggestion: '#B06E0F' };
             const icons = { complaint: '⚠️', positive: '✅', suggestion: '💡' };
             const labels = { complaint: 'Complaints', positive: 'Positives', suggestion: 'Suggestions' };
             const isRequired = type !== 'complaint';

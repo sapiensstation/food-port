@@ -6,7 +6,7 @@ interface GlassCardProps {
 export default function GlassCard({ children, className = '' }: GlassCardProps) {
   return (
     <div
-      className={`glass rounded-2xl p-4 ${className}`}
+      className={`glass p-6 ${className}`}
     >
       {children}
     </div>

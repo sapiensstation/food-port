@@ -29,13 +29,13 @@ const MESSAGES = [
 ];
 
 const STATUS_COLORS: Record<string, string> = {
-  pending: '#888888',
-  accepted: '#3B82F6',
-  confirmed: '#3B82F6',
-  preparing: '#8B5CF6',
-  ready: '#10B981',
-  completed: '#10B981',
-  rejected: '#EF4444',
+  pending: '#7A6F60',
+  accepted: '#2E5E6E',
+  confirmed: '#2E5E6E',
+  preparing: '#6E4A6B',
+  ready: '#1F6B4F',
+  completed: '#1F6B4F',
+  rejected: '#7A1C1C',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -227,7 +227,7 @@ export default function ConfirmationPage() {
                       key={star}
                       onClick={() => setRating(star)}
                       className="text-3xl transition-transform hover:scale-110"
-                      style={{ color: star <= rating ? '#FF6B35' : '#444' }}
+                      style={{ color: star <= rating ? '#A1552F' : '#DCCEBE' }}
                     >
                       ★
                     </button>
@@ -253,7 +253,7 @@ export default function ConfirmationPage() {
                     } catch {}
                   }}
                   className="w-full py-2 rounded-xl font-heading text-sm tracking-wide transition-colors disabled:opacity-40"
-                  style={{ background: rating ? '#FF6B35' : '#333', color: '#fff' }}
+                  style={{ background: rating ? '#A1552F' : '#EDE2D6', color: '#fff' }}
                 >
                   SUBMIT RATING
                 </button>

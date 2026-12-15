@@ -22,12 +22,12 @@ interface User {
 const ROLES = ['admin', 'vendor_owner', 'vendor_kitchen', 'vendor_cashier', 'waiter'];
 
 const ROLE_COLOR: Record<string, string> = {
-  super_admin: '#EF4444',
-  admin: '#F59E0B',
-  vendor_owner: '#8B5CF6',
-  vendor_kitchen: '#3B82F6',
-  vendor_cashier: '#10B981',
-  waiter: '#6B7280',
+  super_admin: '#7A1C1C',
+  admin: '#B06E0F',
+  vendor_owner: '#6E4A6B',
+  vendor_kitchen: '#2E5E6E',
+  vendor_cashier: '#1F6B4F',
+  waiter: '#7A6F60',
 };
 
 export default function AdminUsersPage() {

@@ -10,19 +10,27 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
 }
 
+/**
+ * Ninive theme buttons.
+ * Square corners, no shadows, uppercase tracked Poppins labels.
+ * `secondary` is Ninive's signature ruled-underline link rather than a boxed button.
+ * Gold is never used as a button fill — white on gold is 1.94:1.
+ */
 const variantClasses: Record<Variant, string> = {
   primary:
-    'bg-brand-orange text-white hover:bg-brand-primary-hover active:scale-95 shadow-lg shadow-brand-orange/20',
+    'bg-brand-orange text-white hover:bg-brand-primary-hover border border-brand-orange hover:border-brand-primary-hover',
   secondary:
-    'bg-white border border-brand-border text-brand-white hover:bg-brand-steel',
-  ghost: 'bg-transparent text-brand-chrome hover:text-brand-white hover:bg-black/5',
-  danger: 'bg-brand-danger-light border border-brand-danger/30 text-brand-danger hover:bg-brand-danger/15',
+    'bg-transparent text-brand-white border-b border-brand-white hover:opacity-65 rounded-none',
+  ghost:
+    'bg-transparent text-brand-chrome hover:text-brand-white hover:bg-brand-steel border border-transparent',
+  danger:
+    'bg-brand-oxblood text-white hover:bg-[#5E1515] border border-brand-oxblood hover:border-[#5E1515]',
 };
 
 const sizeClasses: Record<Size, string> = {
-  sm: 'px-3 py-1.5 text-sm rounded-lg',
-  md: 'px-5 py-2.5 text-sm rounded-xl',
-  lg: 'px-6 py-3.5 text-base rounded-xl',
+  sm: 'px-4 py-2 text-[11px] tracking-[0.12em]',
+  md: 'px-6 py-3 text-xs tracking-[0.14em]',
+  lg: 'px-8 py-4 text-sm tracking-[0.14em]',
 };
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
@@ -34,8 +42,9 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       ref={ref}
       disabled={disabled || loading}
       className={`
-        inline-flex items-center justify-center gap-2 font-body font-semibold
-        transition-all duration-150 cursor-pointer select-none
+        inline-flex items-center justify-center gap-2
+        font-mono font-semibold uppercase
+        transition-colors duration-300 ease cursor-pointer select-none
         disabled:opacity-50 disabled:cursor-not-allowed
         ${variantClasses[variant]} ${sizeClasses[size]} ${className}
       `}
@@ -62,5 +71,6 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     </button>
   ),
 );
+
 Button.displayName = 'Button';
 export default Button;

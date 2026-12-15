@@ -11,9 +11,9 @@ import Modal from '@/components/ui/Modal';
 import GlassCard from '@/components/ui/GlassCard';
 
 const COLUMNS: { status: OrderItemStatus; label: string; color: string; bg: string }[] = [
-  { status: 'pending', label: 'NEW', color: '#F59E0B', bg: 'rgba(245,158,11,0.1)' },
-  { status: 'preparing', label: 'PREPARING', color: '#8B5CF6', bg: 'rgba(139,92,246,0.1)' },
-  { status: 'ready', label: 'READY', color: '#10B981', bg: 'rgba(16,185,129,0.1)' },
+  { status: 'pending', label: 'NEW', color: '#B06E0F', bg: 'rgba(245,158,11,0.1)' },
+  { status: 'preparing', label: 'PREPARING', color: '#6E4A6B', bg: 'rgba(139,92,246,0.1)' },
+  { status: 'ready', label: 'READY', color: '#1F6B4F', bg: 'rgba(16,185,129,0.1)' },
 ];
 
 const REJECT_REASONS = [
@@ -38,7 +38,7 @@ function PrepTimer({ startTime }: { startTime: string }) {
   const elapsed = useElapsedTime(startTime);
   const mm = String(Math.floor(elapsed / 60)).padStart(2, '0');
   const ss = String(elapsed % 60).padStart(2, '0');
-  const color = elapsed > 600 ? '#EF4444' : elapsed > 300 ? '#F59E0B' : '#888888';
+  const color = elapsed > 600 ? '#7A1C1C' : elapsed > 300 ? '#B06E0F' : '#7A6F60';
   return (
     <span className="font-mono text-xs tabular-nums" style={{ color }}>
       {mm}:{ss}
@@ -47,7 +47,7 @@ function PrepTimer({ startTime }: { startTime: string }) {
 }
 
 function UrgencyBorder({ elapsed }: { elapsed: number }) {
-  const color = elapsed > 600 ? '#EF4444' : elapsed > 300 ? '#F59E0B' : 'transparent';
+  const color = elapsed > 600 ? '#7A1C1C' : elapsed > 300 ? '#B06E0F' : 'transparent';
   if (color === 'transparent') return null;
   return <div className="absolute inset-0 rounded-2xl border-2 pointer-events-none" style={{ borderColor: color }} />;
 }

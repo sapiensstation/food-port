@@ -20,13 +20,13 @@ interface OrderStatusResponse {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  pending: '#888888',
-  accepted: '#3B82F6',
-  confirmed: '#3B82F6',
-  preparing: '#8B5CF6',
-  ready: '#10B981',
-  completed: '#10B981',
-  rejected: '#EF4444',
+  pending: '#7A6F60',
+  accepted: '#2E5E6E',
+  confirmed: '#2E5E6E',
+  preparing: '#6E4A6B',
+  ready: '#1F6B4F',
+  completed: '#1F6B4F',
+  rejected: '#7A1C1C',
 };
 
 const STATUS_LABELS: Record<string, string> = {

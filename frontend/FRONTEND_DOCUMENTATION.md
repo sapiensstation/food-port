@@ -1,10 +1,10 @@
-# Food Village POS — Frontend Documentation
+# Food Port POS — Frontend Documentation
 
 ## Overview
 
 Next.js 16 (App Router) + React 19 kiosk/portal app. Three independent surfaces sharing one codebase:
 
-- **Customer ordering kiosk** — `/order/*`, no auth, table-session based.
+- **Customer ordering kiosk** — `/order/*`, no auth, session-based. Table is **optional** — orders are identified purely by `token_number` (daily sequence, shown to customer for pickup); a table QR scan just pre-fills `?table=` as a convenience, walk-up/counter orders send no table at all.
 - **Vendor portal** — `/vendor/*`, staff login (email/password or 4-digit PIN).
 - **Admin portal** — `/admin/*`, admin login.
 - **Public display board** — `/display`, standalone, no auth, no shared layout.
@@ -49,8 +49,9 @@ See `.env.local.example`.
 ## Config files
 
 - `next.config.ts` — security headers (HSTS, X-Frame-Options, CSP allowing `*.supabase.co/.in`, `wss://*.supabase.co`, `localhost:*` for connect-src), `images.remotePatterns` for Supabase-hosted images.
-- `app/globals.css` — Tailwind v4 `@theme inline` block: brand colors (`brand-bg #0d0d0d`, `brand-orange #ff5c00`, `brand-yellow #ffd000`), 10 `booth-N` colors, 3 `kds-*` status colors, fonts (Bebas Neue heading, DM Mono, DM Sans body).
+- `app/globals.css` — Tailwind v4 `@theme inline` block. Light mint theme: `brand-bg #F4F7F5` (canvas), `brand-card #FFFFFF` (surface), `brand-orange #58D0A2` (primary/mint — legacy token name, not actually orange), `brand-white #15181A` (primary ink text — legacy name, inverted meaning from the old dark theme), plus extended semantic tokens `brand-border`, `brand-primary-hover`, `brand-primary-light`, `brand-success`, `brand-danger(-light)`, `brand-info`. 10 `booth-N` colors, 3 `kds-*` status colors unchanged. Fonts: **Poppins + Inter only** (`--font-heading`/`--font-body` default Poppins; `--font-mono` maps to Inter, not a real monospace font — kept as a variable name for the ~150 existing `font-mono` call sites, not because DM Mono is still loaded). Font is switchable at runtime via `[data-font="inter"]` on `<html>`, set by `components/ui/FontProvider.tsx` reading `useUIStore().font`. Also defines `.card-interactive` (colorful border + soft shadow on hover, color driven by `--vc-border`/`--vc-shadow` custom properties set per-instance — see `VendorCard.tsx`) and `@keyframes credit-gradient` (the animated footer credit).
 - `public/manifest.json` + `public/sw.js` — PWA, service worker registered in root layout via `next/script`.
+- Root layout also renders a fixed bottom-right "made with ♥ by Sapiens Station" credit pill (animated rainbow gradient, links to sapiensstation.com) — sitewide, unrelated to app auth/theme, don't remove without asking.
 
 ---
 
@@ -59,9 +60,9 @@ See `.env.local.example`.
 | Path | File | Type | Purpose |
 |---|---|---|---|
 | `/` | `app/page.tsx` | server | Redirects → `/order` |
-| `/order` | `app/order/page.tsx` | client | Kiosk landing; reads `?table=`, creates session (`POST /sessions`) |
+| `/order` | `app/order/page.tsx` | client | Kiosk landing; reads optional `?table=`, creates session (`POST /sessions`, table_id omitted if absent) — shows "Walk-up order" when no table param |
 | `/order/*` | `app/order/layout.tsx` | client layout | Customer chrome: header, cart bar, 90s idle-timeout overlay (10s countdown → clear cart, redirect), accessibility toggle |
-| `/order/vendors` | `app/order/vendors/page.tsx` | client | Browse active vendors (`GET /vendors?status=active`) |
+| `/order/vendors` | `app/order/vendors/page.tsx` | client | Browse active vendors (`GET /vendors?status=active`) as a `VendorCard` grid (`mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-4`) |
 | `/order/vendors/[vendorId]/menu` | `.../menu/page.tsx` | client, dynamic | Vendor menu, add items/modifiers to cart |
 | `/order/cart` | `app/order/cart/page.tsx` | client | Cart review, checkout (`POST /orders`) |
 | `/order/confirmation/[orderId]` | `.../confirmation/[orderId]/page.tsx` | client, dynamic | Post-order confirmation + pickup token |
@@ -82,13 +83,13 @@ See `.env.local.example`.
 | `/admin/login` | `app/admin/login/page.tsx` | client | Email/password login |
 | `/admin/dashboard` | `app/admin/dashboard/page.tsx` | client | Overview stats, revenue chart, live orders, vendor leaderboard |
 | `/admin/orders` | `app/admin/orders/page.tsx` | client | All-orders management, cancel |
-| `/admin/vendors` | `app/admin/vendors/page.tsx` | client | Vendor list CRUD, status toggle |
+| `/admin/vendors` | `app/admin/vendors/page.tsx` | client | Vendor list CRUD, status toggle — same `VendorCard` component as customer browse, with a `footer` slot for status badge/revenue/orders/staff stats + Detail/Edit/Staff/Suspend action buttons |
 | `/admin/vendors/[vendorId]` | `.../vendors/[vendorId]/page.tsx` | client, dynamic | Vendor detail, staff management |
 | `/admin/finance` | `app/admin/finance/page.tsx` | client | Cash log, daily summary, revenue by vendor |
 | `/admin/analytics` | `app/admin/analytics/page.tsx` | client | Revenue trends, peak hours, prep times, top items, by-cuisine |
 | `/admin/promotions` | `app/admin/promotions/page.tsx` | client | Promo CRUD, toggle, stats |
 | `/admin/audit` | `app/admin/audit/page.tsx` | client | Audit log viewer |
-| `/admin/users` | `app/admin/users/page.tsx` | client | Admin/staff user management |
+| `/admin/users` | `app/admin/users/page.tsx` | client | Admin/staff user management. `super_admin` is deliberately excluded from the role filter chips and the create/edit role dropdown — and the backend (`AdminService.getUsers`) hard-excludes `role: 'super_admin'` from the list query regardless of filter, so a super_admin account never appears here even via direct API call. |
 | `/admin/settings` | `app/admin/settings/page.tsx` | client | System settings (backend restricts write to `super_admin`) |
 | `/display` | `app/display/page.tsx` | client, standalone | Public "preparing/ready" board (`GET /display/board`), no shared layout, no auth |
 
@@ -100,10 +101,10 @@ Root layout (`app/layout.tsx`): fonts, metadata, PWA manifest, service worker re
 
 | Store | Persist key | Holds |
 |---|---|---|
-| `authStore.ts` (`useAuthStore`) | `fv-auth` | Vendor session: `user {id,email,role,vendor_id}`, `token`, `login()`, `logout()`, `isAuthenticated()` |
+| `authStore.ts` (`useAuthStore`) | `fv-auth` | Vendor session: `user {id,email,full_name?,role,vendor_id}`, `token`, `login()`, `logout()`, `isAuthenticated()`. `full_name` added so the vendor sidebar/dashboard can greet the logged-in person by name instead of showing only their email — populated from backend `formatUser()` on email login, or the staff PIN `label` on PIN login. |
 | `adminAuthStore.ts` (`useAdminAuthStore`) | `fv-admin-auth` | Admin session: `user {id,email,role,full_name}`, `token`, same shape |
-| `cartStore.ts` (`useCartStore`) | `fv-cart` | `items: CartItem[]`, `sessionId`, `tableId`, `tableNumber`; derived `itemCount()`, `subtotal()`, `tax()` (8.25% `TAX_RATE`), `total()`, `itemsByVendor()`. Item dedup key: `menuItemId::sortedModifierIds::specialInstructions` |
-| `uiStore.ts` (`useUIStore`) | `ui-prefs` (partial: only `isKDSMuted`, `kdsVolume`) | Global `toasts[]` (`addToast`/`removeToast`, auto-dismiss 4s), `isKDSMuted`, `kdsVolume` |
+| `cartStore.ts` (`useCartStore`) | `fv-cart` | `items: CartItem[]`, `sessionId`, `tableId: string \| null`, `tableNumber: string \| null` (both nullable — table is optional); derived `itemCount()`, `subtotal()`, `tax()` (8.25% `TAX_RATE`), `total()`, `itemsByVendor()`. Item dedup key: `menuItemId::sortedModifierIds::specialInstructions` |
+| `uiStore.ts` (`useUIStore`) | `ui-prefs` (partial: `isKDSMuted`, `kdsVolume`, `font`) | Global `toasts[]` (`addToast`/`removeToast`, auto-dismiss 4s), `isKDSMuted`, `kdsVolume`, `font: 'poppins' \| 'inter'` + `setFont()` (drives `[data-font]` on `<html>` via `FontProvider.tsx`; switcher UI lives in Admin → Settings → Appearance) |
 
 No Redux/Context — Zustand only.
 
@@ -155,11 +156,13 @@ Frontend usage matches current backend inventory — no orphaned calls found to 
 |---|---|
 | `Badge.tsx` | Pill/label, optional custom `color` (booth colors, dietary tags, status) |
 | `Button.tsx` | `forwardRef` button, variants (`primary/secondary/ghost/danger`), sizes (`sm/md/lg`), built-in loading spinner |
+| `FontProvider.tsx` | Client-only, renders nothing — sets `data-font` attribute on `<html>` from `useUIStore().font` so the Poppins/Inter CSS var swap in `globals.css` takes effect. Mounted once in root layout. |
 | `GlassCard.tsx` | Frosted-glass container div |
 | `Modal.tsx` | Framer-motion dialog, Esc-to-close, body-scroll lock, sizes `sm/md/lg/xl` |
 | `PageTransition.tsx` | Framer-motion page-level fade/slide wrapper |
 | `Spinner.tsx` | Animated SVG spinner, size variants |
 | `Toast.tsx` (`ToastContainer`) | Reads `useUIStore().toasts`, renders stacked animated notifications; mounted once in root layout |
+| `VendorCard.tsx` | Flat card used for every "pick/browse a vendor" grid (currently `/order/vendors` and `/admin/vendors`). Props: `name`, `cuisine`, `isOpen` (rendering gated behind `SHOW_OPEN_BADGE = false` const — intentionally hidden, not deleted, per product decision), `boothColor` (drives the icon-chip tint, the bottom accent bar, and the hover border/shadow color via inline `--vc-border`/`--vc-shadow` CSS vars + the global `.card-interactive` rule), optional `onClick` (renders the whole card as a `<button>` for the customer-facing clickable case) and optional `footer` (admin-only stats/actions slot). No photo, no heart/favorite icon, no visible booth number or prep time — all removed per explicit product feedback. Fixed-height text block (`min-h-[76px]` + `line-clamp-2` on the name) keeps every card the same height regardless of title length. |
 
 If extracting shared UI out of the per-role pages in the future, these empty component folders are the intended destination — not currently used.
 
@@ -171,8 +174,8 @@ Single shared file, no per-domain split:
 
 - **Menu**: `Vendor`, `MenuCategory`, `MenuItem`, `ModifierGroup`, `Modifier`
 - **Cart/order**: `CartItem`, `OrderItem`, `Order`, `OrderStatus` (`pending|confirmed|partially_ready|ready|completed|cancelled`), `OrderItemStatus` (`pending|accepted|preparing|ready|completed|rejected`)
-- **KDS**: `KDSOrder`
-- **Session**: `Session`
+- **KDS**: `KDSOrder` (`table_number: string | null` — table is optional, KDS/display show token-only when absent)
+- **Session**: `Session` (`table_id`/`table_number` both `string | null` — table is optional)
 - **UI**: `Toast`
 - **Display board**: `DisplayBoardVendor`
 - **Admin** (marked "Phase 3" in a comment banner): `AdminOverview`, `AdminVendor`, `AdminOrder`, `AdminOrderItem`, `Promotion`, `CashLog`, `AuditLog`, `RevenuePoint`, `PeakHourPoint`
@@ -188,10 +191,11 @@ Two fully separate, parallel systems — no unified role dispatcher. Customer ("
 ### Vendor auth (`useAuthStore`, key `fv-auth`)
 
 - Login at `/vendor/login`, two tabs:
-  - Email/password → `POST /auth/login` → `{access_token, user:{id,email,role,vendor_id}}`
-  - Staff PIN (numeric keypad) → `POST /auth/pin-login` `{vendor_id, pin}` → `{access_token, staff:{pin_id,vendor_id,vendor_name,role,label}}`, mapped into the same `AuthUser` shape
+  - Email/password → `POST /auth/login` → `{access_token, user:{id,email,full_name,role,vendor_id}}`
+  - Staff PIN (numeric keypad) → `POST /auth/pin-login` `{vendor_id, pin}` → `{access_token, staff:{pin_id,vendor_id,vendor_name,role,label}}`, mapped into the same `AuthUser` shape with `full_name: label`
 - On success: `login(token,user)` → Zustand store + `setToken()` (localStorage) → `router.replace('/vendor/kitchen')`
 - Guard: `app/vendor/layout.tsx` `useEffect` checks `isAuthenticated()`; renders `null` while unauthenticated, redirects to `/vendor/login` if not on it already (client-only, no SSR protection)
+- `user.full_name` (falls back to `user.email` if absent) is shown in the vendor sidebar header and as a "Welcome back, {name}" line under the Dashboard heading — added because vendors previously only saw their raw email, never their name, after logging in.
 
 ### Admin auth (`useAdminAuthStore`, key `fv-admin-auth`)
 
@@ -206,6 +210,7 @@ Each layout's sign-out button calls its store's `logout()` (clears token + user)
 
 ## Known issues / TODOs
 
+- **Table is optional, token is the real identity** — `Session.table_id` and `Order.table_id` are both nullable end to end (schema, DTOs, services). A table QR scan is just a convenience pre-fill of `?table=` on `/order`; walk-up/counter orders send no table at all and are tracked purely by `token_number`. Anywhere in the UI that shows a table number must null-check it (`?? '—'` or a conditional render) — several spots (`admin/orders`, `vendor/kitchen`, `vendor/orders`) already do this correctly; don't regress it if touching those pages.
 - **No `middleware.ts`** — route guards are client-side only, in `useEffect`. Protected pages can flash-render before the redirect fires.
 - **Shared `fv_token` localStorage key across two independent auth stores** — see [State management](#state-management-frontendstore--zustand-v5--persist) warning above.
 - **No 401 handling in `lib/api.ts`** — an expired/invalid token surfaces as a generic toast error per-page, not a forced redirect to login.

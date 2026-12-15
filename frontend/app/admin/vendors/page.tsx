@@ -9,7 +9,7 @@ import Spinner from '@/components/ui/Spinner';
 import Modal from '@/components/ui/Modal';
 import VendorCard from '@/components/ui/VendorCard';
 
-const BOOTH_COLORS = ['#E63946','#457B9D','#F4A261','#E9C46A','#2A9D8F','#E76F51','#264653','#6A994E','#9B5DE5','#CB4335'];
+const BOOTH_COLORS = ['#8C2F2A','#2E5E6E','#B06E0F','#8A6520','#125544','#A1552F','#2A3550','#5B6B33','#6E4A6B','#7A1C1C'];
 
 interface StaffData {
   users: { id: string; full_name: string; email: string; role: string; is_active: boolean }[];
@@ -106,8 +106,8 @@ export default function AdminVendorsPage() {
                   <span
                     className="px-2 py-0.5 rounded-full text-xs font-semibold capitalize"
                     style={{
-                      backgroundColor: vendor.status === 'online' ? '#DDF8EC' : vendor.status === 'suspended' ? '#FBE7E5' : '#EEF4F1',
-                      color: vendor.status === 'online' ? '#1F8F66' : vendor.status === 'suspended' ? '#C0392B' : '#6B756F',
+                      backgroundColor: vendor.status === 'online' ? '#DCE8E2' : vendor.status === 'suspended' ? '#F2DFD9' : '#EDE2D6',
+                      color: vendor.status === 'online' ? '#1F8F66' : vendor.status === 'suspended' ? '#C0392B' : '#5A5248',
                     }}
                   >
                     {vendor.status}

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#F4F7F5',
+  themeColor: '#F1E8DF',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -32,14 +32,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           href="https://sapiensstation.com/"
           target="_blank"
           rel="noopener noreferrer"
-          className="fixed bottom-3 right-3 z-[60] flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-white shadow-lg hover:scale-105 active:scale-95 transition-transform"
+          className="fixed bottom-3 right-3 z-[60] flex items-center gap-1.5 px-4 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] transition-opacity duration-300 hover:opacity-75"
           style={{
-            background: 'linear-gradient(135deg, #FF5F6D, #FFC371, #58D0A2, #5D8BEA)',
-            backgroundSize: '300% 300%',
-            animation: 'credit-gradient 6s ease infinite',
+            background: '#173F35',
+            color: '#E4B16B',
+            border: '1px solid #E4B16B',
           }}
         >
-          made with <span className="text-sm">♥</span> by Sapiens Station
+          made with <span className="text-xs">♥</span> by Sapiens Station
         </a>
         <Script id="sw-register" strategy="afterInteractive">
           {`if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); }`}
