@@ -26,12 +26,12 @@ export const useAuthStore = create<AuthStore>()(
       token: null,
 
       login: (token, user) => {
-        setToken(token);
+        setToken(token, 'vendor');
         set({ token, user });
       },
 
       logout: () => {
-        clearToken();
+        clearToken('vendor');
         set({ token: null, user: null });
       },
 

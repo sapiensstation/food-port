@@ -12,10 +12,15 @@ import { PrismaService } from '../../database/prisma.service';
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
       imports: [ConfigModule],
-      useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('supabase.jwtSecret'),
-        signOptions: { expiresIn: '15m' },
-      }),
+      useFactory: (config: ConfigService) => {
+        const secret = config.get<string>('supabase.jwtSecret');
+        // validateEnv already enforces this at boot; the guard here keeps an empty
+        // secret from ever reaching the signer if the module is used in isolation.
+        if (!secret) {
+          throw new Error('SUPABASE_JWT_SECRET is not configured — refusing to sign tokens');
+        }
+        return { secret, signOptions: { expiresIn: '15m' } };
+      },
       inject: [ConfigService],
     }),
   ],

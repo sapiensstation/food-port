@@ -24,11 +24,11 @@ export const useAdminAuthStore = create<AdminAuthStore>()(
       user: null,
       token: null,
       login: (token, user) => {
-        setToken(token);
+        setToken(token, 'admin');
         set({ token, user });
       },
       logout: () => {
-        clearToken();
+        clearToken('admin');
         set({ token: null, user: null });
       },
       isAuthenticated: () => !!get().token,

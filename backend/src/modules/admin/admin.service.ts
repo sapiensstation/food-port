@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { PrismaService } from '../../database/prisma.service';
@@ -27,6 +28,28 @@ export class AdminService {
   }
 
   /**
+   * Only a super admin may create or grant the `super_admin` role, and nobody may raise
+   * their own. Both user DTOs accept the role verbatim and both routes are open to
+   * `admin`, so without this an admin could mint a super admin — or promote themselves —
+   * with a single request. The UI hiding the option is not a control.
+   */
+  private assertRoleGrantAllowed(actor: JwtUser, role: string | undefined, targetUserId?: string) {
+    if (!role) return;
+    if (role === 'super_admin' && actor.role !== 'super_admin') {
+      throw new ForbiddenException('Only a super admin can grant the super_admin role');
+    }
+    if (targetUserId && targetUserId === actor.id && role !== actor.role) {
+      throw new ForbiddenException('You cannot change your own role');
+    }
+  }
+
+  /** A randomly generated initial password: never a PIN, never a shared default. */
+  private generateInitialPassword(): string {
+    // 24 url-safe characters — well past any policy minimum, and not guessable.
+    return randomBytes(18).toString('base64url');
+  }
+
+  /**
    * Creates a real Supabase Auth account so the user can actually log in.
    * Falls back to a placeholder id only against a local Supabase instance,
    * where auth.service.ts's localLogin bypasses Supabase Auth entirely.
@@ -44,6 +67,17 @@ export class AdminService {
       throw new BadRequestException(`Failed to create auth account: ${error?.message ?? 'unknown error'}`);
     }
     return data.user.id;
+  }
+
+  /** Best-effort rollback of a provisioned auth account when the local insert fails. */
+  private async deleteSupabaseAuthUser(supabaseId: string): Promise<void> {
+    if (this.isLocalDev()) return;
+    try {
+      await this.supabase.auth.admin.deleteUser(supabaseId);
+    } catch {
+      // Swallowed on purpose: the caller is already failing, and the original error is
+      // the one the admin needs to see.
+    }
   }
 
   // ─── Overview ────────────────────────────────────────────────────────────────
@@ -457,7 +491,29 @@ export class AdminService {
   }
 
   async removeStaff(actor: JwtUser, vendorId: string, userId: string) {
-    await this.prisma.user.update({ where: { id: userId }, data: { is_active: false } });
+    // This used to deactivate whatever `userId` was passed, without checking that the
+    // user belonged to the named booth, was not a super admin, or even existed — so one
+    // request could lock out every other account in the system.
+    if (userId === actor.id) {
+      throw new ForbiddenException('You cannot remove your own account');
+    }
+
+    const staff = await this.prisma.user.findFirst({
+      where: { id: userId, vendor_id: vendorId },
+      select: { id: true, role: true },
+    });
+    if (!staff) {
+      throw new NotFoundException('Staff member not found for this vendor');
+    }
+    if (staff.role === 'super_admin') {
+      throw new ForbiddenException('A super admin cannot be removed as booth staff');
+    }
+
+    await this.prisma.user.update({
+      // Scoped to the pair, so a concurrent reassignment cannot widen the write.
+      where: { id: userId, vendor_id: vendorId },
+      data: { is_active: false },
+    });
     await this.logAudit(actor, 'staff.remove', 'user', userId, { vendor_id: vendorId });
     return { success: true };
   }
@@ -682,6 +738,8 @@ export class AdminService {
   }
 
   async createUser(actor: JwtUser, dto: CreateUserDto) {
+    this.assertRoleGrantAllowed(actor, dto.role);
+
     const exists = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (exists) throw new ConflictException('Email already in use');
 
@@ -689,17 +747,31 @@ export class AdminService {
     const password_hash = await bcrypt.hash(dto.password, 10);
     const supabase_id = await this.provisionSupabaseAuthUser(dto.email, dto.password, 'admin-created');
 
-    const user = await this.prisma.user.create({
-      data: { full_name: dto.full_name, email: dto.email, password_hash, role: dto.role as never, vendor_id: dto.vendor_id ?? null, is_active: true, supabase_id },
-      select: { id: true, full_name: true, email: true, role: true, is_active: true, created_at: true },
-    });
-    await this.logAudit(actor, 'user.create', 'user', user.id, { email: user.email, role: user.role });
-    return user;
+    // If the local insert fails the Supabase auth account would be left orphaned, and
+    // the next attempt with the same e-mail would fail there instead, with a message the
+    // admin cannot act on. Roll the auth account back on failure.
+    try {
+      const user = await this.prisma.user.create({
+        data: { full_name: dto.full_name, email: dto.email, password_hash, role: dto.role as never, vendor_id: dto.vendor_id ?? null, is_active: true, supabase_id },
+        select: { id: true, full_name: true, email: true, role: true, is_active: true, created_at: true },
+      });
+      await this.logAudit(actor, 'user.create', 'user', user.id, { email: user.email, role: user.role });
+      return user;
+    } catch (err) {
+      await this.deleteSupabaseAuthUser(supabase_id);
+      throw err;
+    }
   }
 
   async updateUser(actor: JwtUser, userId: string, dto: UpdateUserDto) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
+
+    this.assertRoleGrantAllowed(actor, dto.role, userId);
+    // An existing super admin may only be edited by another super admin.
+    if (user.role === 'super_admin' && actor.role !== 'super_admin') {
+      throw new ForbiddenException('Only a super admin can modify a super admin account');
+    }
 
     const updated = await this.prisma.user.update({
       where: { id: userId },
@@ -717,17 +789,49 @@ export class AdminService {
     const exists = await this.prisma.user.findUnique({ where: { email: dto.email } });
     if (exists) throw new ConflictException('Email already in use');
 
+    this.assertRoleGrantAllowed(actor, dto.role);
+
     const bcrypt = await import('bcrypt');
-    const password = dto.pin ?? 'changeme123';
+    // The account password used to be the shared default `changeme123` or — worse — the
+    // 4–6 digit PIN typed into the same form, leaving the booth's e-mail login guessable
+    // in ten thousand tries. The PIN is for the KDS pad only; it is never a password.
+    const password = this.generateInitialPassword();
     const password_hash = await bcrypt.hash(password, 10);
     const supabase_id = await this.provisionSupabaseAuthUser(dto.email, password, 'staff-created');
 
-    const user = await this.prisma.user.create({
-      data: { full_name: dto.name, email: dto.email, password_hash, role: dto.role as never, vendor_id: vendorId, is_active: true, supabase_id },
-      select: { id: true, full_name: true, email: true, role: true, is_active: true },
-    });
+    let user;
+    try {
+      user = await this.prisma.user.create({
+        data: { full_name: dto.name, email: dto.email, password_hash, role: dto.role as never, vendor_id: vendorId, is_active: true, supabase_id },
+        select: { id: true, full_name: true, email: true, role: true, is_active: true },
+      });
+    } catch (err) {
+      await this.deleteSupabaseAuthUser(supabase_id);
+      throw err;
+    }
+
+    // The staff member sets their own password from the e-mailed link. The generated
+    // one is never returned to the admin and never shown on screen.
+    await this.sendPasswordSetupEmail(dto.email);
+
     await this.logAudit(actor, 'staff.create', 'user', user.id, { vendor_id: vendorId, role: dto.role });
     return user;
+  }
+
+  /**
+   * Sends a set-password link so a new account is never usable with a password the
+   * admin chose or a PIN. On local dev there is no mailer, so this is a no-op and the
+   * seeded local password path is used instead.
+   */
+  private async sendPasswordSetupEmail(email: string): Promise<void> {
+    if (this.isLocalDev()) return;
+    const redirectTo = `${this.config.get<string>('frontendUrl') ?? ''}/vendor/login`;
+    const { error } = await this.supabase.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) {
+      // The account exists and is valid; failing to mail is not a reason to roll it back.
+      // The admin can re-send from the staff list.
+      console.error(`Failed to send password setup e-mail to ${email}: ${error.message}`);
+    }
   }
 
   // ─── System Settings ─────────────────────────────────────────────────────────

@@ -1,7 +1,62 @@
 import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'crypto';
 
 const prisma = new PrismaClient();
+
+/**
+ * Refuses to run anywhere but development. This script creates accounts with known
+ * credentials and is destructive to credentials that already exist; pointed at a
+ * production database it would hand an attacker every booth and the admin console.
+ *
+ * Set ALLOW_SEED=yes to override deliberately (a staging reset, for example).
+ */
+function assertSeedAllowed(): void {
+  const nodeEnv = process.env.NODE_ENV ?? 'development';
+  const override = process.env.ALLOW_SEED === 'yes';
+  const dbUrl = process.env.DATABASE_URL ?? '';
+
+  if (nodeEnv === 'production' && !override) {
+    throw new Error(
+      'Refusing to seed: NODE_ENV is production. Set ALLOW_SEED=yes only if you are ' +
+        'certain this database is disposable.',
+    );
+  }
+
+  // A hosted database reached from a non-production NODE_ENV is the dangerous case the
+  // environment variable alone does not catch.
+  const isLocalDb = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(dbUrl);
+  if (!isLocalDb && !override) {
+    throw new Error(
+      `Refusing to seed: DATABASE_URL does not point at a local database. ` +
+        'Set ALLOW_SEED=yes only if you are certain this database is disposable.',
+    );
+  }
+}
+
+/**
+ * Seed passwords and PINs are generated per run and printed once. They used to be the
+ * fixed strings admin123 / vendor123 and the PINs 1234 / 5678, committed to a public
+ * repository and identical on every deployment that had ever been seeded.
+ *
+ * SEED_* environment variables override them, so a developer can keep stable local
+ * logins without the values living in the repository.
+ */
+function generatedPassword(): string {
+  return randomBytes(12).toString('base64url');
+}
+
+function generatedPin(): string {
+  // 4 digits, uniformly drawn, to match the KDS pad.
+  return String(randomBytes(4).readUInt32BE(0) % 10000).padStart(4, '0');
+}
+
+const CREDENTIALS = {
+  adminPassword: process.env.SEED_ADMIN_PASSWORD ?? generatedPassword(),
+  vendorPassword: process.env.SEED_VENDOR_PASSWORD ?? generatedPassword(),
+  burgerBarnPin: process.env.SEED_BURGER_BARN_PIN ?? generatedPin(),
+  foodPortPin: process.env.SEED_FOOD_PORT_PIN ?? generatedPin(),
+};
 
 const VENDORS = [
   { name: "Burger Barn", slug: "burger-barn", cuisine: "American", color: "#E63946", booth: 1 },
@@ -404,6 +459,7 @@ const MENU_TEMPLATES: Record<string, { categories: { name: string; items: { name
 };
 
 async function main() {
+  assertSeedAllowed();
   console.log('🌱 Seeding Food Port database...');
 
   // Food Port config
@@ -565,19 +621,19 @@ async function main() {
       });
     }
     // Staff PIN for Food Port kitchen
-    const fpPinHash = await bcrypt.hash('pin:5678', 10);
+    const fpPinHash = await bcrypt.hash(`pin:${CREDENTIALS.foodPortPin}`, 10);
     const existingFpPin = await prisma.staffPin.findFirst({ where: { vendor_id: foodPortVendor.id, label: 'Food Port Kitchen' } });
     if (!existingFpPin) {
       await prisma.staffPin.create({
         data: { vendor_id: foodPortVendor.id, pin_hash: fpPinHash, label: 'Food Port Kitchen', role: 'vendor_kitchen' },
       });
-      console.log('✅ Staff PIN created for Food Port (PIN: 5678)');
+      console.log('✅ Staff PIN created for Food Port');
     }
     console.log('✅ Food Port modifiers + staff PIN seeded');
   }
 
   // Staff PIN for Burger Barn kitchen
-  const pinHash = await bcrypt.hash('pin:1234', 10);
+  const pinHash = await bcrypt.hash(`pin:${CREDENTIALS.burgerBarnPin}`, 10);
   const burgerVendor = await prisma.vendor.findUnique({ where: { slug: 'burger-barn' } });
   if (burgerVendor) {
     const existingPin = await prisma.staffPin.findFirst({ where: { vendor_id: burgerVendor.id, label: 'Kitchen Station 1' } });
@@ -585,13 +641,13 @@ async function main() {
       await prisma.staffPin.create({
         data: { vendor_id: burgerVendor.id, pin_hash: pinHash, label: 'Kitchen Station 1', role: 'vendor_kitchen' },
       });
-      console.log('✅ Staff PIN created for Burger Barn (PIN: 1234)');
+      console.log('✅ Staff PIN created for Burger Barn');
     }
   }
 
   // Local dev users — password_hash enables login without Supabase
-  const adminPassHash = await bcrypt.hash('admin123', 10);
-  const vendorPassHash = await bcrypt.hash('vendor123', 10);
+  const adminPassHash = await bcrypt.hash(CREDENTIALS.adminPassword, 10);
+  const vendorPassHash = await bcrypt.hash(CREDENTIALS.vendorPassword, 10);
 
   // Super admin
   await prisma.user.upsert({
@@ -605,7 +661,7 @@ async function main() {
       password_hash: adminPassHash,
     },
   });
-  console.log('✅ Super admin user seeded (admin@foodvillage.com / admin123)');
+  console.log('✅ Super admin user seeded (admin@foodvillage.com)');
 
   // Vendor manager accounts — one per booth
   for (let i = 0; i < VENDORS.length; i++) {
@@ -630,15 +686,21 @@ async function main() {
       },
     });
   }
-  console.log('✅ Vendor manager accounts seeded (booth1–17@foodvillage.com / vendor123)');
+  console.log('✅ Vendor manager accounts seeded (booth1–17@foodvillage.com)');
 
   console.log('\n🎉 Seed complete!');
   console.log('  • 17 vendors with menus (incl. Food Port and 6 booth vendors with BDT pricing)');
   console.log('  • 20 tables');
   console.log('  • 1 food port config');
-  console.log('  • Super admin: admin@foodvillage.com / admin123');
-  console.log('  • Vendor managers: booth1–17@foodvillage.com / vendor123');
-  console.log('  • Kitchen PIN (Burger Barn): 1234');
+
+  // Printed once, here only. Nothing in the repository carries these values.
+  console.log('\n🔑 Credentials for this seed run — copy them now:');
+  console.log(`  • Super admin:     admin@foodvillage.com / ${CREDENTIALS.adminPassword}`);
+  console.log(`  • Vendor managers: booth1–17@foodvillage.com / ${CREDENTIALS.vendorPassword}`);
+  console.log(`  • Kitchen PIN (Burger Barn): ${CREDENTIALS.burgerBarnPin}`);
+  console.log(`  • Kitchen PIN (Food Port):   ${CREDENTIALS.foodPortPin}`);
+  console.log('  Override with SEED_ADMIN_PASSWORD / SEED_VENDOR_PASSWORD /');
+  console.log('  SEED_BURGER_BARN_PIN / SEED_FOOD_PORT_PIN to keep stable local logins.');
 }
 
 main()

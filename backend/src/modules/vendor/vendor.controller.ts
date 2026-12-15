@@ -186,6 +186,8 @@ export class VendorController {
   }
 
   @Patch('status')
+  // Pausing and resuming service is a booth-floor action; a waiter does not set it.
+  @Roles('vendor_owner', 'vendor_kitchen', 'vendor_cashier')
   updateStatus(@CurrentUser() user: JwtUser, @Body() dto: UpdateVendorStatusDto) {
     return this.vendorService.updateStatus(user, dto);
   }

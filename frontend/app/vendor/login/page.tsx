@@ -12,6 +12,12 @@ type Tab = 'email' | 'pin';
 
 const PIN_PAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '↵'];
 
+// Must agree with PinLoginDto and VendorService.createStaffPin, which both accept
+// 4–6 digits. The pad used to cap entry at 4, so a booth with a longer PIN could
+// never type it.
+const PIN_MIN_LENGTH = 4;
+const PIN_MAX_LENGTH = 6;
+
 interface AuthResponse {
   access_token: string;
   user: { id: string; email: string; full_name: string; role: string; vendor_id: string | null };
@@ -54,7 +60,7 @@ export default function VendorLoginPage() {
   }
 
   async function handlePinLogin() {
-    if (pin.length !== 4 || !vendorId) return;
+    if (pin.length < PIN_MIN_LENGTH || pin.length > PIN_MAX_LENGTH || !vendorId) return;
     setPinLoading(true);
     try {
       const res = await apiPost<PinAuthResponse>('/auth/pin-login', {
@@ -83,7 +89,7 @@ export default function VendorLoginPage() {
       setPin((p) => p.slice(0, -1));
     } else if (key === '↵') {
       handlePinLogin();
-    } else if (pin.length < 4) {
+    } else if (pin.length < PIN_MAX_LENGTH) {
       setPin((p) => p + key);
     }
   }
@@ -175,14 +181,16 @@ export default function VendorLoginPage() {
               </div>
 
               {/* PIN dots */}
-              <div className="flex justify-center gap-4 py-3">
-                {[0, 1, 2, 3].map((i) => (
+              <div className="flex justify-center gap-3 py-3">
+                {Array.from({ length: PIN_MAX_LENGTH }, (_, i) => i).map((i) => (
                   <div
                     key={i}
                     className={`w-4 h-4 rounded-full border-2 transition-all ${
                       i < pin.length
                         ? 'bg-brand-orange border-brand-orange'
-                        : 'border-brand-dim'
+                        : i < PIN_MIN_LENGTH
+                        ? 'border-brand-dim'
+                        : 'border-brand-dim/40 border-dashed'
                     }`}
                   />
                 ))}
@@ -194,7 +202,7 @@ export default function VendorLoginPage() {
                   <button
                     key={key}
                     onClick={() => handlePinKey(key)}
-                    disabled={pinLoading}
+                    disabled={pinLoading || (key === '↵' && pin.length < PIN_MIN_LENGTH)}
                     className={`py-4 rounded-xl text-lg font-mono font-semibold transition-all active:scale-95 ${
                       key === '↵'
                         ? 'bg-brand-orange text-white'

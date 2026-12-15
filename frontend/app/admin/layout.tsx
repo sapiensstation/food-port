@@ -28,7 +28,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (!isAuthenticated()) {
       router.replace('/admin/login');
     } else if (token) {
-      setToken(token);
+      setToken(token, 'admin');
     }
   }, [pathname, isAuthenticated, token]);
 

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, apiPut } from '@/lib/api';
 import { useUIStore, type FontChoice } from '@/store/uiStore';
 import { useAdminAuthStore } from '@/store/adminAuthStore';
 import GlassCard from '@/components/ui/GlassCard';
@@ -39,15 +39,12 @@ export default function AdminSettingsPage() {
   async function handleSave() {
     setSaving(true);
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api'}/admin/settings`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('auth-storage') ?? '{}')?.state?.token ?? '' : ''}`,
-        },
-        body: JSON.stringify({ food_village_name: form.name, tax_rate: parseFloat(form.tax_rate) / 100 }),
+      // Was a raw fetch reading localStorage['auth-storage'] — a key nothing writes —
+      // so every save went out with an empty bearer token and came back 401.
+      await apiPut('/admin/settings', {
+        food_village_name: form.name,
+        tax_rate: parseFloat(form.tax_rate) / 100,
       });
-      if (!res.ok) throw new Error();
       addToast({ message: 'Settings saved', type: 'success' });
     } catch {
       addToast({ message: 'Failed to save settings', type: 'error' });

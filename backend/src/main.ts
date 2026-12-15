@@ -3,19 +3,44 @@ import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
+/** Reduce an origin to scheme + host + port so a stray trailing slash is not a mismatch. */
+function normalizeOrigin(value: string): string {
+  const url = new URL(value);
+  return url.origin;
+}
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.setGlobalPrefix('api');
 
-  const allowedOrigin = process.env.FRONTEND_URL ?? 'http://localhost:3000';
+  // An explicit allowlist. The previous `*.vercel.app` wildcard trusted every preview
+  // deployment on the platform — anyone's — with credentials: true, so any such page
+  // could call this API from a browser carrying the user's token.
+  const allowedOrigins = new Set(
+    [
+      process.env.FRONTEND_URL ?? 'http://localhost:3000',
+      ...(process.env.CORS_ORIGINS ?? '')
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean),
+    ].map(normalizeOrigin),
+  );
+
   app.enableCors({
     origin: (origin, callback) => {
-      if (!origin || origin === allowedOrigin || /\.vercel\.app$/.test(new URL(origin).hostname)) {
-        callback(null, true);
-      } else {
-        callback(new Error('Not allowed by CORS'));
+      // No Origin header: same-origin, curl, or a server-side call. Nothing to check.
+      if (!origin) return callback(null, true);
+      // A malformed Origin must be refused, not thrown: `new URL(origin)` on garbage
+      // used to raise inside this callback and surface as a 500.
+      let normalized: string;
+      try {
+        normalized = normalizeOrigin(origin);
+      } catch {
+        return callback(new Error('Not allowed by CORS'));
       }
+      if (allowedOrigins.has(normalized)) return callback(null, true);
+      callback(new Error('Not allowed by CORS'));
     },
     credentials: true,
   });

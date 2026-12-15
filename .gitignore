@@ -11,6 +11,9 @@ node_modules/
 
 # ─── Secret-bearing docs (contains live DB password / keys) ───────────────────
 SUPABASE_SETUP.md
+# Bug register: describes unfixed security holes and known credentials. This repo is
+# public — the register stays on the machine it was written on.
+bugs.md
 
 # ─── Build outputs ───────────────────────────────────────────────────────────
 dist/

@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_INTERCEPTOR, APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
-import configuration from './config/configuration';
+import configuration, { validateEnv } from './config/configuration';
 import { AuthModule } from './modules/auth/auth.module';
 import { SessionsModule } from './modules/sessions/sessions.module';
 import { MenuModule } from './modules/menu/menu.module';
@@ -18,7 +18,7 @@ import { Reflector } from '@nestjs/core';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
+    ConfigModule.forRoot({ isGlobal: true, load: [configuration], validate: validateEnv }),
     ThrottlerModule.forRoot([
       { name: 'short', ttl: 60000, limit: 100 },   // 100 req/min general
       { name: 'auth',  ttl: 60000, limit: 5 },      // 5 req/min auth (applied per-route)

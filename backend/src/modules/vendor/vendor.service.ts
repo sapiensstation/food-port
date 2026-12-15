@@ -495,6 +495,22 @@ export class VendorService {
 
   async updateStatus(user: JwtUser, dto: UpdateVendorStatusDto) {
     const vendorId = this.requireVendor(user);
+
+    const vendor = await this.prisma.vendor.findUnique({
+      where: { id: vendorId },
+      select: { status: true },
+    });
+    if (!vendor) throw new NotFoundException('Vendor not found');
+
+    // A suspension is an admin decision. This route used to write
+    // `status: is_accepting_orders ? 'online' : 'offline'` with no regard for the
+    // current status, so one tap on the KDS pause button undid it.
+    if (vendor.status === 'suspended') {
+      throw new ForbiddenException(
+        'This booth is suspended. Contact food court management to restore service.',
+      );
+    }
+
     const updated = await this.prisma.vendor.update({
       where: { id: vendorId },
       data: { is_accepting_orders: dto.is_accepting_orders, status: dto.is_accepting_orders ? 'online' : 'offline' },
