@@ -4,6 +4,9 @@ import { Throttle, SkipThrottle } from '@nestjs/throttler';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 
 const Public = () => SetMetadata('isPublic', true);
 
@@ -41,11 +44,18 @@ export class OrdersController {
     return this.ordersService.findByToken(n);
   }
 
+  // Was open to any authenticated principal, with no ownership or role check, so a
+  // kitchen PIN token from an unrelated booth could cancel any order by id.
   @ApiBearerAuth()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('super_admin', 'admin', 'vendor_owner', 'vendor_kitchen', 'vendor_cashier')
   @Patch(':orderId/cancel')
-  cancel(@Param('orderId') orderId: string, @Body() body: { reason?: string }) {
-    return this.ordersService.cancel(orderId, body.reason);
+  cancel(
+    @CurrentUser() user: JwtUser,
+    @Param('orderId') orderId: string,
+    @Body() body: { reason?: string },
+  ) {
+    return this.ordersService.cancel(user, orderId, body.reason);
   }
 
   @Public()

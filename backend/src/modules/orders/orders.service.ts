@@ -1,8 +1,10 @@
-import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateOrderDto, CartItemDto } from './dto/create-order.dto';
-import { OrderStatus, OrderItemStatus } from '@prisma/client';
+import { OrderStatus, OrderItemStatus, Prisma } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
+import { businessDate } from '../../common/utils/business-day';
+import { JwtUser } from '../../common/decorators/current-user.decorator';
 
 // Valid state machine transitions for order items
 const ITEM_TRANSITIONS: Record<OrderItemStatus, OrderItemStatus[]> = {
@@ -13,6 +15,20 @@ const ITEM_TRANSITIONS: Record<OrderItemStatus, OrderItemStatus[]> = {
   completed: [],
   rejected: [],
 };
+
+/**
+ * True when the error is a Prisma unique-constraint violation, optionally on a named
+ * field, so a race can be recovered from instead of surfacing as a 500.
+ */
+function isUniqueViolation(err: unknown, field?: string): boolean {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') {
+    return false;
+  }
+  if (!field) return true;
+  const target = err.meta?.target;
+  const fields = Array.isArray(target) ? target.map(String) : [String(target ?? '')];
+  return fields.some((f) => f.includes(field));
+}
 
 /** Money is stored as Float, so every computed amount is rounded to cents once. */
 function money(value: number): number {
@@ -27,13 +43,34 @@ export class OrdersService {
   ) {}
 
   async create(dto: CreateOrderDto) {
-    // Idempotency check
-    const existing = await this.prisma.order.findUnique({
-      where: { idempotency_key: dto.idempotency_key },
-      include: { items: { include: { modifiers: true, vendor: true } } },
-    });
+    // Fast path for a repeat of a request already stored. This lookup is not the
+    // idempotency guarantee — two requests racing with the same key both miss it. The
+    // guarantee is the unique constraint, caught below.
+    const existing = await this.findByIdempotencyKey(dto.idempotency_key);
     if (existing) return this.formatOrder(existing);
 
+    try {
+      return await this.createOrder(dto);
+    } catch (err) {
+      // Double-tapping PLACE ORDER sends two requests with the same key; the second used
+      // to hit the unique constraint and show the customer a 500 while the first order
+      // stood. Return the order that won instead.
+      if (isUniqueViolation(err, 'idempotency_key')) {
+        const settled = await this.findByIdempotencyKey(dto.idempotency_key);
+        if (settled) return this.formatOrder(settled);
+      }
+      throw err;
+    }
+  }
+
+  private findByIdempotencyKey(key: string) {
+    return this.prisma.order.findUnique({
+      where: { idempotency_key: key },
+      include: { items: { include: { modifiers: true, vendor: true } } },
+    });
+  }
+
+  private async createOrder(dto: CreateOrderDto) {
     // Table is optional — orders are identified by token, not table
     let tableId: string | null = null;
     if (dto.table_id) {
@@ -68,11 +105,19 @@ export class OrdersService {
     const taxAmount = money(taxableAmount * taxRate);
     const total = money(taxableAmount + taxAmount);
 
-    // Generate token number (daily sequence)
-    const tokenDate = new Date().toISOString().slice(0, 10);
-    const tokenNumber = await this.nextTokenNumber(tokenDate);
+    // The token day is the food court's day, not UTC. Taken from the UTC calendar date,
+    // the evening service restarted at token #1 against the morning's numbers.
+    const tokenDate = businessDate();
 
     const order = await this.prisma.$transaction(async (tx) => {
+      // Token numbers are handed out under a per-day advisory lock held for the length of
+      // this transaction. The previous read-then-write carried no lock while
+      // @@unique([token_number, token_date]) enforced uniqueness, so two orders placed in
+      // the same second read the same last token and the second insert failed with a 500 —
+      // on the busy-lunch path, every time.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`order_token:${tokenDate}`}))`;
+      const tokenNumber = await this.nextTokenNumber(tokenDate, tx);
+
       const created = await tx.order.create({
       data: {
         token_number: tokenNumber,
@@ -243,9 +288,14 @@ export class OrdersService {
     };
   }
 
+  /**
+   * Looks a token up for today only. This used to take the most recent order with that
+   * number across all time, so a customer tracking "#7" could be shown a different
+   * customer's order from a previous day.
+   */
   async findByToken(tokenNumber: number) {
     const order = await this.prisma.order.findFirst({
-      where: { token_number: tokenNumber },
+      where: { token_number: tokenNumber, token_date: businessDate() },
       orderBy: { created_at: 'desc' },
       select: { id: true, token_number: true, status: true, created_at: true },
     });
@@ -253,24 +303,64 @@ export class OrdersService {
     return order;
   }
 
-  async cancel(orderId: string, reason?: string) {
+  async cancel(actor: JwtUser, orderId: string, reason?: string) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
     if (!order) throw new NotFoundException('Order not found');
+
+    // Any authenticated principal could cancel any order by id — including a kitchen PIN
+    // token from an unrelated booth. Admins may cancel anything; booth staff only an
+    // order that contains their own booth's items.
+    const isAdmin = actor.role === 'super_admin' || actor.role === 'admin';
+    if (!isAdmin) {
+      const ownsItem = actor.vendor_id
+        ? order.items.some((i) => i.vendor_id === actor.vendor_id)
+        : false;
+      if (!ownsItem) {
+        throw new ForbiddenException('You cannot cancel an order for another booth');
+      }
+    }
+
+    // Guarded on the order status too: cancellation only checked that no item had left
+    // `pending`, so an order already completed or cancelled could be cancelled again,
+    // appending history each time.
+    if (order.status === 'cancelled') {
+      throw new ConflictException('Order is already cancelled');
+    }
+    if (order.status === 'completed') {
+      throw new ConflictException('Cannot cancel a completed order');
+    }
 
     const hasAccepted = order.items.some((i) => i.status !== 'pending');
     if (hasAccepted) {
       throw new ConflictException('Cannot cancel order — some items already accepted');
     }
 
-    const updated = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        status: 'cancelled',
-        history: { create: { from_status: order.status, to_status: 'cancelled', reason } },
-      },
-      include: {
-        items: { include: { modifiers: true, vendor: { select: { name: true, booth_color: true } } } },
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: 'cancelled',
+          history: { create: { from_status: order.status, to_status: 'cancelled', reason } },
+        },
+        include: {
+          items: { include: { modifiers: true, vendor: { select: { name: true, booth_color: true } } } },
+        },
+      });
+
+      // Cancelling an order left no trace of who did it.
+      await tx.auditLog.create({
+        data: {
+          actor_id: actor.id,
+          actor_name: actor.full_name ?? actor.email ?? 'system',
+          actor_role: actor.role,
+          action: 'order.cancel',
+          entity_type: 'order',
+          entity_id: orderId,
+          metadata: { reason: reason ?? null, token_number: order.token_number } as never,
+        },
+      });
+
+      return result;
     });
 
     return this.formatOrder(updated);
@@ -331,8 +421,12 @@ export class OrdersService {
     };
   }
 
-  private async nextTokenNumber(tokenDate: string): Promise<number> {
-    const last = await this.prisma.order.findFirst({
+  /** Call inside the transaction that inserts the order, under the per-day advisory lock. */
+  private async nextTokenNumber(
+    tokenDate: string,
+    tx: Prisma.TransactionClient,
+  ): Promise<number> {
+    const last = await tx.order.findFirst({
       where: { token_date: tokenDate },
       orderBy: { token_number: 'desc' },
       select: { token_number: true },

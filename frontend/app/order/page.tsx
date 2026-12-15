@@ -12,6 +12,7 @@ function WelcomeContent() {
   const searchParams = useSearchParams();
   const setSession = useCartStore((s) => s.setSession);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const tableId = searchParams.get('table');
   const autoStart = searchParams.get('autostart') === '1';
@@ -23,17 +24,25 @@ function WelcomeContent() {
 
   async function handleStart() {
     setLoading(true);
+    setError('');
     try {
       const res = await apiPost<{ id: string; table_number: number | null }>(
         '/sessions',
         tableId ? { table_id: tableId } : {},
       );
       setSession(res.id, tableId, res.table_number != null ? String(res.table_number) : null);
-    } catch {
-      /* continue without session */
+      router.push('/order/vendors');
+    } catch (err: unknown) {
+      // The error used to be swallowed and the customer sent on with sessionId: null.
+      // `session_id` is a required UUID server-side, so every order they went on to
+      // place was rejected 400 and the cart was stuck with no way out. Keep them here.
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not start your order. Check your connection and try again.',
+      );
     } finally {
       setLoading(false);
-      router.push('/order/vendors');
     }
   }
 
@@ -99,6 +108,12 @@ function WelcomeContent() {
           >
             START ORDERING
           </Button>
+
+          {error && (
+            <p className="mt-3 text-sm text-brand-danger font-body" role="alert">
+              {error}
+            </p>
+          )}
         </motion.div>
 
         <motion.p

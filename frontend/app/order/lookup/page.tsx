@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api';
 import GlassCard from '@/components/ui/GlassCard';
 import Button from '@/components/ui/Button';
 
@@ -19,13 +20,14 @@ export default function OrderLookupPage() {
     setError('');
     setLoading(true);
     try {
-      const base = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api';
-      const res = await fetch(`${base}/orders/by-token/${num}`);
-      if (!res.ok) { setError('Order not found'); setLoading(false); return; }
-      const data = await res.json() as { id: string };
-      router.push(`/order/track/${data.id}`);
+      // Was a raw fetch reading `data.id` from the response body, but every API response
+      // is wrapped as { success, data } by ResponseTransformInterceptor — so `id` was
+      // undefined and the customer was sent to /order/track/undefined. apiFetch unwraps
+      // the envelope and throws on a non-ok status.
+      const order = await apiFetch<{ id: string }>(`/orders/by-token/${num}`);
+      router.push(`/order/track/${order.id}`);
     } catch {
-      setError('Could not look up order');
+      setError('Order not found');
       setLoading(false);
     }
   }
