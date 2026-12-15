@@ -26,7 +26,8 @@ import { PrismaService } from '../../database/prisma.service';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, PrismaService],
-  // JwtService is available via JwtModule.registerAsync above
-  exports: [JwtStrategy, PassportModule],
+  // JwtModule is re-exported so other modules can inject JwtService — the KDS gateway
+  // verifies the socket handshake's bearer token with it.
+  exports: [JwtStrategy, PassportModule, JwtModule],
 })
 export class AuthModule {}

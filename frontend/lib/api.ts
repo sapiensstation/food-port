@@ -18,7 +18,7 @@ export function scopeForEndpoint(endpoint: string): AuthScope {
   return endpoint.startsWith('/admin') ? 'admin' : 'vendor';
 }
 
-function getToken(scope: AuthScope): string | null {
+export function getToken(scope: AuthScope): string | null {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem(TOKEN_KEYS[scope]);
 }

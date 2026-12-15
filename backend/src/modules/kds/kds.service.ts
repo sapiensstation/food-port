@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ForbiddenException,
 import { PrismaService } from '../../database/prisma.service';
 import { OrdersService } from '../orders/orders.service';
 import { KdsGateway } from './kds.gateway';
-import { RejectItemDto } from './dto/reject-item.dto';
+import { RejectItemDto, REJECT_REASON_LABELS } from './dto/reject-item.dto';
 import { OrderItemStatus } from '@prisma/client';
 import { JwtUser } from '../../common/decorators/current-user.decorator';
 
@@ -67,10 +67,12 @@ export class KdsService {
     if (newStatus === 'completed') timestamps.completed_at = new Date();
     if (newStatus === 'rejected') {
       timestamps.rejected_at = new Date();
+      // Stored as readable text, not the enum key, so the order history and the
+      // customer's screen show "Out of stock" rather than "out_of_stock".
       timestamps.reject_reason = rejectDto
         ? rejectDto.reason === 'custom'
           ? rejectDto.custom_reason ?? 'Custom reason'
-          : rejectDto.reason
+          : REJECT_REASON_LABELS[rejectDto.reason]
         : 'No reason';
     }
 

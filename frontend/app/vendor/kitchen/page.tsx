@@ -16,11 +16,15 @@ const COLUMNS: { status: OrderItemStatus; label: string; color: string; bg: stri
   { status: 'ready', label: 'READY', color: '#10B981', bg: 'rgba(16,185,129,0.1)' },
 ];
 
-const REJECT_REASONS = [
-  'Item unavailable',
-  'Out of stock',
-  'Kitchen closed',
-  'Other',
+// Must match RejectItemDto's accepted values. The screen used to send these labels
+// verbatim against a DTO that accepted only out_of_stock / equipment_issue / custom, so
+// every rejection came back 400 and the kitchen could not refuse an item.
+const REJECT_REASONS: { value: string; label: string }[] = [
+  { value: 'item_unavailable', label: 'Item unavailable' },
+  { value: 'out_of_stock', label: 'Out of stock' },
+  { value: 'kitchen_closed', label: 'Kitchen closed' },
+  { value: 'equipment_issue', label: 'Equipment issue' },
+  { value: 'custom', label: 'Other' },
 ];
 
 function useElapsedTime(startTime: string) {
@@ -173,7 +177,7 @@ function KDSCard({
       <Modal isOpen={rejectOpen} onClose={() => setRejectOpen(false)} title="Reject Item" size="sm">
         <div className="p-5 space-y-3">
           <p className="text-sm text-brand-dim">Select a reason:</p>
-          {REJECT_REASONS.map((r) => (
+          {REJECT_REASONS.map(({ value: r, label: rLabel }) => (
             <button
               key={r}
               onClick={() => setRejectReason(r)}
@@ -183,7 +187,7 @@ function KDSCard({
                   : 'border-black/8 text-brand-chrome hover:border-black/15'
               }`}
             >
-              {r}
+              {rLabel}
             </button>
           ))}
           <Button
@@ -323,7 +327,16 @@ export default function KDSPage() {
       : status === 'ready' ? `/kds/items/${itemId}/ready`
       : status === 'completed' ? `/kds/items/${itemId}/complete`
       : `/kds/items/${itemId}/reject`;
-    await apiPatch(endpoint, rejection_reason ? { reason: rejection_reason } : {});
+    await apiPatch(
+      endpoint,
+      rejection_reason
+        ? {
+            reason: rejection_reason,
+            // The DTO requires custom_reason when reason is 'custom'.
+            ...(rejection_reason === 'custom' ? { custom_reason: 'Other' } : {}),
+          }
+        : {},
+    );
     setOrders((prev) =>
       prev.map((o) => (o.order_item_id === itemId ? { ...o, status } : o)),
     );
